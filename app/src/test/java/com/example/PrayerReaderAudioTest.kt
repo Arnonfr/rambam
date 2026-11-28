@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,6 +29,23 @@ import java.time.LocalDate
 @Config(sdk = [35], qualifiers = "w412dp-h892dp-mdpi")
 class PrayerReaderAudioTest {
     @get:Rule val rule = createComposeRule()
+
+    @Test fun bookModeOpensFromReaderSettingsAndUsesMixedSizePrintRows() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val service = PrayerServices.group(PrayerRepository(context).load().sections).single { it.id == "shacharit" }
+        val bookView = mutableStateOf(false)
+        rule.setContent { DailyRambamTheme {
+            PrayerReaderScreen(service, UserPreferences(keepScreenOn = false, siddurBookView = bookView.value),
+                {}, null, null, {}, {}, {}, {}, {}, {}, onBookViewChange = { bookView.value = it })
+        } }
+        rule.onNodeWithTag("siddur_print_page_7").assertDoesNotExist()
+        rule.onNodeWithTag("reader_typography_button").performClick()
+        rule.onNodeWithTag("siddur_book_view").assertIsOff().performClick().assertIsOn()
+        rule.onNodeWithTag("siddur_print_page_7").assertExists()
+        rule.onNodeWithTag("siddur_book_view").performClick().assertIsOff()
+        rule.onNodeWithTag("siddur_print_page_7").assertDoesNotExist()
+    }
+
     @Test fun readerOpensWithoutStartingAudioAndOffersExplicitSectionSelection() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val date = LocalDate.of(2026, 10, 5)

@@ -25,12 +25,16 @@ class PrintedPageZoomState {
     var viewport by mutableStateOf(IntSize.Zero)
     val isZoomed: Boolean get() = scale > 1.001f
 
+    fun reset() {
+        scale = 1f
+        offset = Offset.Zero
+    }
+
     fun transform(zoom: Float, pan: Offset, centroid: Offset) {
         if (!zoom.isFinite() || zoom <= 0f) return
         val next = (scale * zoom).coerceIn(1f, 4f)
         if (next <= 1.001f) {
-            scale = 1f
-            offset = Offset.Zero
+            reset()
             return
         }
         val ratio = next / scale

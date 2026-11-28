@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -23,17 +24,21 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.ContentReadingAnchor
 import com.example.data.local.ContentReadingAnchorManager
 import com.example.data.local.UserPreferences
-import com.example.data.prayers.PrayerSection
 import com.example.data.prayers.PrayerService
 import com.example.data.prayers.PrayerDayRules
+import com.example.data.prayers.SiddurPrintLayout
+import com.example.data.prayers.SiddurPrintParagraph
 import com.example.data.prayers.audio.*
 import com.example.BuildConfig
+import com.example.ui.util.HebrewTextNormalizer
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import com.example.ui.components.*
@@ -56,13 +61,20 @@ fun PrayerReaderScreen(
     onNikudToggle: (Boolean) -> Unit,
     onThemeChange: (String) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
-    date: LocalDate = LocalDate.now()
+    date: LocalDate = LocalDate.now(),
+    onBookViewChange: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val blocks = remember(service) { service.sections.flatMap { part ->
         part.paragraphs.mapIndexed { index, text -> Triple(part, index, text) }
     } }
+    val printBlocks = remember(blocks) {
+        blocks.map { (part, index, text) -> SiddurPrintLayout.resolve(part.id, index, text) }
+    }
+    val hasPrintLayout = remember(printBlocks) { printBlocks.any { it != null } }
+    val bookView = preferences.siddurBookView && hasPrintLayout
+    val pageZoom = remember(service.id, bookView) { PrintedPageZoomState() }
     val section = service.sections.first()
     val scope = rememberCoroutineScope()
     var sectionPicker by remember { mutableStateOf(false) }
@@ -120,14 +132,21 @@ fun PrayerReaderScreen(
     val currentSection by remember(service) { derivedStateOf {
         blocks.getOrNull(listState.firstVisibleItemIndex)?.first ?: section
     } }
+    val currentPrintedParagraph by remember(bookView, printBlocks) { derivedStateOf {
+        if (bookView) printBlocks.getOrNull(listState.firstVisibleItemIndex) else null
+    } }
+    fun jumpToBlock(index: Int) {
+        if (index < 0) return
+        pageZoom.reset()
+        scope.launch { listState.scrollToItem(index) }
+    }
     fun audioStepAtReadingPosition(): PrayerAudioStep? {
         val block = blocks.getOrNull(listState.firstVisibleItemIndex) ?: return audioSteps.firstOrNull()
         return audioSteps.lastOrNull { it.textSectionId == block.first.id && it.paragraphIndex <= block.second }
             ?: audioSteps.firstOrNull { it.textSectionId == block.first.id }
     }
     fun jumpToAudioStep(step: PrayerAudioStep) {
-        val index = blocks.indexOfFirst { it.first.id == step.textSectionId && it.second == step.paragraphIndex }
-        if (index >= 0) scope.launch { listState.scrollToItem(index) }
+        jumpToBlock(blocks.indexOfFirst { it.first.id == step.textSectionId && it.second == step.paragraphIndex })
     }
     LaunchedEffect(audioState.stepId) {
         if (audioState.active) audioSteps.firstOrNull { it.id == audioState.stepId }?.let { jumpToAudioStep(it) }
@@ -136,16 +155,20 @@ fun PrayerReaderScreen(
         listState.firstVisibleItemIndex.toFloat() / blocks.size.coerceAtLeast(1)
     } }
     LaunchedEffect(contentId, studyDate) {
+        val printPage = if (bookView && anchorIndex != null) printBlocks[anchorIndex]?.sourcePage else null
         listState.scrollToItem(anchorIndex ?: 0,
-            entryAnchor?.textOffset?.coerceAtLeast(0) ?: 0)
+            entryAnchor?.takeIf { it.pageNumber == printPage }?.textOffset?.coerceAtLeast(0) ?: 0)
         restored = true
     }
+    val latestBookView by rememberUpdatedState(bookView)
     fun save() {
         if (!restored) return
-        val block = blocks.getOrNull(listState.firstVisibleItemIndex) ?: return
+        val index = listState.firstVisibleItemIndex
+        val block = blocks.getOrNull(index) ?: return
         manager.save(ContentReadingAnchor(contentId, studyDate, service.id,
-            "${block.first.id}_${block.second}", listState.firstVisibleItemIndex,
-            textOffset = listState.firstVisibleItemScrollOffset))
+            "${block.first.id}_${block.second}", index,
+            textOffset = listState.firstVisibleItemScrollOffset,
+            pageNumber = if (latestBookView) printBlocks[index]?.sourcePage else null))
     }
     LaunchedEffect(contentId, studyDate, restored) {
         if (!restored) return@LaunchedEffect
@@ -162,19 +185,33 @@ fun PrayerReaderScreen(
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(Modifier.fillMaxSize().background(background)) {
-            LazyColumn(state = listState, contentPadding = PaddingValues(top = headerHeight + 12.dp, bottom = 128.dp),
-                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                itemsIndexed(blocks, key = { _, block -> "${block.first.id}_${block.second}" }) { index, block ->
-                    if (block.second == 0 && index > 0) Text(block.first.title,
-                        color = foreground, style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
-                    StudyTextBlock(indexLetter = "", textWithNikud = block.third,
-                        textPlain = com.example.ui.util.HebrewTextNormalizer.stripMarks(block.third),
-                        preferences = preferences, textColor = foreground,
-                        isReadingAnchor = anchorIndex == index,
-                        modifier = Modifier.padding(bottom = 18.dp))
+            Box(Modifier.fillMaxSize().clipToBounds().then(
+                if (currentPrintedParagraph != null) Modifier.printedPageZoom(pageZoom) else Modifier
+            )) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(top = headerHeight + 12.dp, bottom = 128.dp),
+                    userScrollEnabled = !pageZoom.isZoomed,
+                    modifier = Modifier.fillMaxSize().printedPageZoomLayer(pageZoom)
+                ) {
+                    itemsIndexed(blocks, key = { _, block -> "${block.first.id}_${block.second}" }) { index, block ->
+                        val printed = if (bookView) printBlocks[index] else null
+                        if (printed != null) {
+                            SiddurPrintedParagraph(printed, foreground, showAnchor = anchorIndex == index)
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                                if (block.second == 0 && index > 0) Text(block.first.title,
+                                    color = foreground, style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
+                                StudyTextBlock(indexLetter = "", textWithNikud = block.third,
+                                    textPlain = HebrewTextNormalizer.stripMarks(block.third),
+                                    preferences = preferences, textColor = foreground,
+                                    isReadingAnchor = anchorIndex == index,
+                                    modifier = Modifier.padding(bottom = 18.dp))
+                            }
+                        }
+                    }
                 }
-
             }
             Column(Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeight = with(density) { it.height.toDp() } }) {
                 CompactReaderHeader(service.title, currentSection.title, Color(0xFF73D4ED), progress, preferences.readerTheme)
@@ -189,7 +226,7 @@ fun PrayerReaderScreen(
             val current = service.sections.indexOfFirst { it.id == currentSection.id }
             fun jumpTo(index: Int) {
                 val part = service.sections.getOrNull(index) ?: return
-                scope.launch { listState.scrollToItem(blocks.indexOfFirst { it.first.id == part.id }) }
+                jumpToBlock(blocks.indexOfFirst { it.first.id == part.id })
             }
             FloatingReaderBar("", currentSection.title, progress, onBack, {}, { typography = true },
                 preferences.readerTheme,
@@ -263,7 +300,7 @@ fun PrayerReaderScreen(
             items(service.sections, key = { it.id }) { part ->
                 TextButton(onClick = {
                     sectionPicker = false
-                    scope.launch { listState.scrollToItem(blocks.indexOfFirst { it.first.id == part.id }) }
+                    jumpToBlock(blocks.indexOfFirst { it.first.id == part.id })
                 }, modifier = Modifier.fillMaxWidth()) { Text(part.title, color = foreground) }
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -273,6 +310,41 @@ fun PrayerReaderScreen(
             onDismiss = { typography = false }, onFontSizeChange = onFontSizeChange,
             onLineSpacingChange = onLineSpacingChange, onFontFamilyChange = onFontFamilyChange,
             onNikudToggle = onNikudToggle, onThemeChange = onThemeChange,
-            onKeepScreenOnChange = onKeepScreenOnChange)
+            onKeepScreenOnChange = onKeepScreenOnChange,
+            fixedPrintLayout = currentPrintedParagraph != null,
+            extraControls = {
+                if (hasPrintLayout) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("צורת הדף", fontWeight = FontWeight.Bold)
+                        Text("מודה אני וברכות השחר · סידור תורה אור", fontSize = 12.sp)
+                    }
+                    Switch(checked = bookView, onCheckedChange = { enabled ->
+                        pageZoom.reset()
+                        val index = listState.firstVisibleItemIndex
+                        if (printBlocks.getOrNull(index) != null) listState.requestScrollToItem(index)
+                        onBookViewChange(enabled)
+                    }, colors = readerSwitchColors(), modifier = Modifier.testTag("siddur_book_view"))
+                }
+            })
+    }
+}
+
+@Composable
+private fun SiddurPrintedParagraph(paragraph: SiddurPrintParagraph, foreground: Color, showAnchor: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+        paragraph.pageHeading?.let { heading ->
+            HorizontalDivider(color = foreground.copy(alpha = .18f))
+            Box(Modifier.fillMaxWidth().padding(vertical = 9.dp)
+                .testTag("siddur_print_page_${paragraph.sourcePage}"), contentAlignment = Alignment.Center) {
+                Text(heading, color = foreground.copy(alpha = .8f), fontSize = 13.sp)
+            }
+        }
+        if (showAnchor) HorizontalDivider(color = Color(0xFF73D4ED), thickness = 2.dp)
+        paragraph.lines.forEach { line ->
+            val text = remember(line.text) { HebrewTextNormalizer.forDisplay(line.text) }
+            PrintedHebrewLine(text, foreground, fontScale = paragraph.fontScale,
+                justified = !line.centered, centered = line.centered,
+                wordScale = { index -> if (line.enlargedOpening && index == 0) 1.3f else 1f })
+        }
     }
 }

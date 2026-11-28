@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.prayers.PrayerRepository
 import com.example.data.prayers.ShirShelYom
+import com.example.data.prayers.SiddurPrintLayout
 import java.time.LocalDate
 import java.time.DayOfWeek
 import org.junit.Assert.*
@@ -55,6 +56,28 @@ class PrayerRepositoryTest {
             assertFalse(it, all.contains(it))
         }
         assertTrue(book.sections.single { it.id == "offerings" }.paragraphs.any { it.startsWith("אֵיזֶהוּ") })
+    }
+
+    @Test fun `siddur book mode preserves every word across the verified morning pages`() {
+        val headings = mutableListOf<Int>()
+        val sections = book.sections.filter { it.id in setOf("morning", "blessings") }
+        sections.forEach { section ->
+            section.paragraphs.forEachIndexed { index, text ->
+                val printed = requireNotNull(SiddurPrintLayout.resolve(section.id, index, text)) {
+                    "Missing line map for ${section.id}/$index"
+                }
+                if (printed.pageHeading != null) headings += printed.sourcePage
+                val recombined = printed.lines.joinToString(" ") { it.text }.replace("־ ", "־")
+                assertEquals(text, recombined)
+            }
+        }
+        assertEquals(listOf(7, 9, 10, 11), headings)
+        val blessings = sections.single { it.id == "blessings" }
+        val first = requireNotNull(SiddurPrintLayout.resolve("blessings", 0, blessings.paragraphs.first()))
+        assertTrue(first.lines.first().text.endsWith("אֲשֶׁר"))
+        assertTrue(first.lines[1].centered)
+        assertNull(SiddurPrintLayout.resolve("blessings", 0, "טקסט חלופי"))
+        assertNull(SiddurPrintLayout.resolve("shema", 0, book.sections.single { it.id == "shema" }.paragraphs.first()))
     }
 
     @Test fun `shir shel yom follows every weekday and includes Wednesday addition`() {

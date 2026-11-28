@@ -32,7 +32,8 @@ data class UserPreferences(
     val shnayimMikraScope: String = "day", // "day": today's aliya, "week": the whole parasha
     val completedAliyot: Set<String> = emptySet(),
     val tanyaBookView: Boolean = false,
-    val tanyaBookShowNikud: Boolean = false
+    val tanyaBookShowNikud: Boolean = false,
+    val siddurBookView: Boolean = false
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -59,6 +60,7 @@ class UserPreferencesRepository(private val context: Context) {
         val COMPLETED_ALIYOT = stringSetPreferencesKey("completed_aliyot")
         val TANYA_BOOK_VIEW = booleanPreferencesKey("tanya_book_view")
         val TANYA_BOOK_NIKUD = booleanPreferencesKey("tanya_book_nikud")
+        val SIDDUR_BOOK_VIEW = booleanPreferencesKey("siddur_book_view")
     }
 
     val userPreferencesFlow: Flow<UserPreferences> = context.dataStore.data
@@ -87,7 +89,8 @@ class UserPreferencesRepository(private val context: Context) {
                 shnayimMikraScope = preferences[PreferencesKeys.SHNAYIM_MIKRA_SCOPE] ?: "day",
                 completedAliyot = preferences[PreferencesKeys.COMPLETED_ALIYOT] ?: emptySet(),
                 tanyaBookView = preferences[PreferencesKeys.TANYA_BOOK_VIEW] ?: false,
-                tanyaBookShowNikud = preferences[PreferencesKeys.TANYA_BOOK_NIKUD] ?: false
+                tanyaBookShowNikud = preferences[PreferencesKeys.TANYA_BOOK_NIKUD] ?: false,
+                siddurBookView = preferences[PreferencesKeys.SIDDUR_BOOK_VIEW] ?: false
             )
         }
 
@@ -101,6 +104,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateTanyaBookNikud(enabled: Boolean) {
         context.dataStore.edit { it[PreferencesKeys.TANYA_BOOK_NIKUD] = enabled }
+    }
+
+    suspend fun updateSiddurBookView(enabled: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.SIDDUR_BOOK_VIEW] = enabled }
     }
 
     suspend fun updateDayBoundary(boundary: String) {

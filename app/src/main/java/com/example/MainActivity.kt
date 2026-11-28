@@ -277,7 +277,8 @@ class MainActivity : ComponentActivity() {
                                     onFontFamilyChange = { viewModel.setFontFamily(it) },
                                     onNikudToggle = { viewModel.toggleShowNikud(it) },
                                     onThemeChange = { viewModel.setReaderTheme(it) },
-                                    onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) }
+                                    onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) },
+                                    onBookViewChange = viewModel::setSiddurBookView
                                 )
                             }
                         } else if (uiState.isChumashReaderOpen) {

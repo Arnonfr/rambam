@@ -1581,6 +1581,10 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch { prefsRepository.updateTanyaBookNikud(enabled) }
     }
 
+    fun setSiddurBookView(enabled: Boolean) {
+        viewModelScope.launch { prefsRepository.updateSiddurBookView(enabled) }
+    }
+
     fun setFontFamily(family: String) {
         viewModelScope.launch {
             prefsRepository.updateFontFamily(family)
