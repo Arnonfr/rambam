@@ -108,8 +108,14 @@ object SiddurRepository {
     @Volatile private var cached: SiddurBook? = null
 
     fun load(context: Context): SiddurBook = cached ?: synchronized(this) {
-        cached ?: parse(JSONObject(java.util.zip.GZIPInputStream(context.assets.open("siddur_layout.json.gz")).bufferedReader().use { it.readText() }))
-            .also { cached = it }
+        // AAPT inflates files ending in .gz and removes the suffix when packaging assets.
+        val book = cached
+        if (book != null) book else {
+            val json = context.assets.open("siddur_layout.json.gzip").use { asset ->
+                java.util.zip.GZIPInputStream(asset).bufferedReader().use { JSONObject(it.readText()) }
+            }
+            parse(json).also { cached = it }
+        }
     }
 
     fun parse(json: JSONObject): SiddurBook {
