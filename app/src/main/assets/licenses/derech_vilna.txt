@@ -2,3 +2,6 @@ Derech Vilna is an adapted version of Romm Vilna by Ross Ilan Elovitz.
 Adaptation: enable existing Hebrew GPOS/GSUB language features by default.
 Glyph outlines are unchanged. Renamed in accordance with the reserved font name.
 Distributed under SIL OFL 1.1; see romm_vilna.txt for the full license.
+
+derech_vilna_siddur.ttf (version 1.002, used by the siddur page view): the Hebrew gershayim U+05F4
+was redrawn and narrowed; all other glyphs unchanged. Same SIL OFL 1.1 terms.

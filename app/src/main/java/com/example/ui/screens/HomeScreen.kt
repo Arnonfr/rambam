@@ -88,7 +88,8 @@ fun HomeScreen(
     prayerSections: List<com.example.data.prayers.PrayerSection> = emptyList(),
     onOpenPrayer: (String) -> Unit = {},
     onGetRambamLesson: (String) -> DailyLessonResult? = { uiState.dailyLesson },
-    onOpenRambamTrack: (String) -> Unit = { onOpenDailyLesson() }
+    onOpenRambamTrack: (String) -> Unit = { onOpenDailyLesson() },
+    siddurAgenda: List<com.example.data.siddur.SiddurAgendaEntry> = emptyList()
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(
@@ -135,6 +136,7 @@ fun HomeScreen(
                     onOpenSettings = onOpenSettings,
                     prayerSections = prayerSections,
                     onOpenPrayer = onOpenPrayer,
+                    siddurAgenda = siddurAgenda,
                     onGetRambamLesson = onGetRambamLesson,
                     onOpenRambamTrack = onOpenRambamTrack,
                     modifier = Modifier.weight(1f)

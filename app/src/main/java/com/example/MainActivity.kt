@@ -151,7 +151,10 @@ class MainActivity : ComponentActivity() {
                 value = withContext(Dispatchers.IO) { PrayerRepository(applicationContext).load(uiState.effectiveToday) }
             }
             val prayerServices = prayers?.let { com.example.data.prayers.PrayerServices.group(it.sections) }.orEmpty()
-            val prayer = prayerServices.firstOrNull { it.id == prayerId }
+            val prayer = if (prayerId == com.example.data.siddur.CHANUKAH_LIGHTING_ID) {
+                val section = com.example.data.siddur.chanukahLightingSection()
+                com.example.data.prayers.PrayerService(section.id, section.title, listOf(section))
+            } else prayerServices.firstOrNull { it.id == prayerId }
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_STOP) {
@@ -261,6 +264,18 @@ class MainActivity : ComponentActivity() {
                                 onSave = { viewModel.saveStudyCompletion(it) },
                                 onCompleted = { viewModel.removeStudyCompletion(uiState.activeCompletion!!.id) }
                             )
+                        } else if (com.example.data.siddur.SiddurService.byId(prayerId) != null) {
+                            com.example.ui.siddur.SiddurScreen(
+                                service = com.example.data.siddur.SiddurService.byId(prayerId)!!,
+                                preferences = uiState.preferences,
+                                onBack = { prayerId = null },
+                                onFontSizeChange = { viewModel.setFontSize(it) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it) },
+                                onNikudToggle = { viewModel.toggleShowNikud(it) },
+                                onThemeChange = { viewModel.setReaderTheme(it) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) }
+                            )
                         } else if (prayer != null) {
                             androidx.compose.runtime.key(prayer.id) {
                                 val prayerSections = prayerServices
@@ -270,7 +285,7 @@ class MainActivity : ComponentActivity() {
                                     date = uiState.effectiveToday,
                                     preferences = uiState.preferences,
                                     onBack = { prayerId = null },
-                                    onNextPrayer = if (prayerIndex < prayerSections.lastIndex) ({ prayerId = prayerSections[prayerIndex + 1].id }) else null,
+                                    onNextPrayer = if (prayerIndex in 0 until prayerSections.lastIndex) ({ prayerId = prayerSections[prayerIndex + 1].id }) else null,
                                     onPrevPrayer = if (prayerIndex > 0) ({ prayerId = prayerSections[prayerIndex - 1].id }) else null,
                                     onFontSizeChange = { viewModel.setFontSize(it) },
                                     onLineSpacingChange = { viewModel.setLineSpacing(it) },
@@ -496,6 +511,9 @@ class MainActivity : ComponentActivity() {
                             )
                         } else {
                             HomeScreen(
+                                siddurAgenda = if (uiState.selectedTab == com.example.ui.HomeTab.PRAYERS)
+                                    com.example.data.siddur.siddurAgenda(zmanimDisplayDate, zmanimNow, zmanimDay)
+                                else emptyList(),
                                 showCivilDate = zmanimPreferences.showCivilDate,
                                 zmanimHeader = {
                                     com.example.ui.components.ZmanimHeader(zmanimPreferences, zmanimDay, zmanimNow,

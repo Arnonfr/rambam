@@ -86,6 +86,7 @@ fun MainContentList(
     onOpenHayomYom: () -> Unit = {},
     prayerSections: List<PrayerSection> = emptyList(),
     onOpenPrayer: (String) -> Unit = {},
+    siddurAgenda: List<com.example.data.siddur.SiddurAgendaEntry> = emptyList(),
     onGetRambamLesson: (String) -> DailyLessonResult? = { uiState.dailyLesson },
     onOpenRambamTrack: (String) -> Unit = { onOpenDailyLesson() },
     onResumeStudy: (String) -> Unit = {},
@@ -93,10 +94,16 @@ fun MainContentList(
 ) {
     val servicePlayback by com.example.data.prayers.audio.StudyPlaybackStatus.state.collectAsState()
     val activePlayback = playback ?: servicePlayback
-    if (uiState.selectedTab in setOf(HomeTab.PODCASTS, HomeTab.PRAYERS)) {
+    // The prayers tab (siddur in page form) is open for review in debug builds only.
+    if (uiState.selectedTab == HomeTab.PODCASTS || (uiState.selectedTab == HomeTab.PRAYERS && !com.example.BuildConfig.DEBUG)) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("בבניה", fontSize = 22.sp, color = Color.Black)
         }
+        return
+    }
+    if (uiState.selectedTab == HomeTab.PRAYERS) {
+        com.example.ui.siddur.SiddurPrayerList(siddurAgenda,
+            com.example.data.prayers.PrayerServices.group(prayerSections), onOpenPrayer, modifier)
         return
     }
     val rambamSubtitle = remember(uiState.dailyLesson) {
@@ -356,23 +363,6 @@ fun MainContentList(
                 val completions = uiState.savedCompletions.filter { it.track == card.track }
                 if (completions.isNotEmpty()) SavedCompletionsStrip(card.color, completions, onOpenCompletion, onRemoveCompletion)
             }
-        } else if (uiState.selectedTab == HomeTab.PODCASTS) {
-            item { PodcastPanel() }
-        } else {
-            item {
-                Text("נוסח האר״י · סידור תורה אור", fontSize = 16.sp, color = Color.Black,
-                    modifier = Modifier.padding(20.dp))
-                Text("מהדורת בדיקה — חלק מהתמלולים חלקיים. טרם הוגה מול תהלת השם.",
-                    fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            }
-            items(com.example.data.prayers.PrayerServices.group(prayerSections), key = { it.id }) { section ->
-                ListItem(
-                    headlineContent = { Text(section.title, fontWeight = FontWeight.Bold) },
-                    supportingContent = { Text(section.sections.joinToString(" · ") { it.title }, maxLines = 2) },
-                    colors = ListItemDefaults.colors(containerColor = Color(0xFFB3E9F2)),
-                    modifier = Modifier.clickable { onOpenPrayer(section.id) }.padding(bottom = 2.dp)
-                )
-            }
         }
     }
 }
@@ -522,7 +512,7 @@ fun FloatingDarkNavBar(
                     Box(Modifier.weight(1f).fillMaxHeight().padding(4.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(if (active) Color.White else Color.Transparent)
-                        .clickable { if (tab == HomeTab.STUDY) onSelectTab(tab) else constructionToast.show() }
+                        .clickable { if (tab == HomeTab.STUDY || (tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG)) onSelectTab(tab) else constructionToast.show() }
                         .testTag("home_tab_${tab.name}"), contentAlignment = Alignment.Center) {
                         Text(label,
                             textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 16.sp,

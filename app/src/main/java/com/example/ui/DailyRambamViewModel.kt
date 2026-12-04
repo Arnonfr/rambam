@@ -1051,7 +1051,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun selectHomeTab(tab: HomeTab) {
-        if (tab != HomeTab.STUDY) return
+        // Prayers (siddur review) is reachable in debug builds only; podcasts stay closed.
+        if (tab != HomeTab.STUDY && !(tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG)) return
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
