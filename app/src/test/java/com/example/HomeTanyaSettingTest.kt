@@ -29,7 +29,7 @@ class HomeTanyaSettingTest {
                 onTanyaBookViewChange = { preferences.value = preferences.value.copy(tanyaBookView = it) })
         }
         val toggle = composeRule.onNodeWithTag("home_tanya_book_view")
-        toggle.performScrollTo().assertIsOff().performClick().assertIsOn()
+        toggle.performScrollTo().assertIsOn().performClick().assertIsOff().performClick().assertIsOn()
         composeRule.runOnIdle {
             assertTrue(preferences.value.tanyaBookView)
             assertTrue("tanya" in preferences.value.visibleStudies)

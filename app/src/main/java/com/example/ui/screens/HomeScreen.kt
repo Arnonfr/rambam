@@ -147,6 +147,7 @@ fun HomeScreen(
             FloatingDarkNavBar(
                 selectedTab = uiState.selectedTab,
                 onSelectTab = onSelectTab,
+                showNewPrayersBadge = uiState.showNewPrayersBadge,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding().padding(bottom = 10.dp)

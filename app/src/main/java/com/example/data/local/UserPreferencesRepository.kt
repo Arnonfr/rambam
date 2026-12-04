@@ -6,13 +6,17 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
+
+private const val PRAYERS_BADGE_VISIT_LIMIT = 3
 
 enum class ReaderDisplayStudy(val key: String) {
     RAMBAM_ONE("rambam_one"), RAMBAM_THREE("rambam_three"), CHUMASH("chumash"),
@@ -49,7 +53,7 @@ data class UserPreferences(
     val torahTextMode: String = "nikud", // "teamim", "nikud", "plain" (Chumash and שניים מקרא)
     val shnayimMikraScope: String = "day", // "day": today's aliya, "week": the whole parasha
     val completedAliyot: Set<String> = emptySet(),
-    val tanyaBookView: Boolean = false,
+    val tanyaBookView: Boolean = true,
     val tanyaBookShowNikud: Boolean = false,
     val sharedReaderDisplay: Boolean = true,
     val readerDisplayOverrides: Map<ReaderDisplayStudy, ReaderDisplayOverrides> = emptyMap(),
@@ -96,6 +100,7 @@ class UserPreferencesRepository(private val context: Context) {
         val TANYA_BOOK_VIEW = booleanPreferencesKey("tanya_book_view")
         val TANYA_BOOK_NIKUD = booleanPreferencesKey("tanya_book_nikud")
         val SHARED_READER_DISPLAY = booleanPreferencesKey("shared_reader_display")
+        val PRAYERS_TAB_VISITS = intPreferencesKey("prayers_tab_visits")
     }
 
     val userPreferencesFlow: Flow<UserPreferences> = context.dataStore.data
@@ -123,7 +128,7 @@ class UserPreferencesRepository(private val context: Context) {
                     ?: if (preferences[PreferencesKeys.CHUMASH_SHOW_TEAMIM] == true) "teamim" else "nikud",
                 shnayimMikraScope = preferences[PreferencesKeys.SHNAYIM_MIKRA_SCOPE] ?: "day",
                 completedAliyot = preferences[PreferencesKeys.COMPLETED_ALIYOT] ?: emptySet(),
-                tanyaBookView = preferences[PreferencesKeys.TANYA_BOOK_VIEW] ?: false,
+                tanyaBookView = preferences[PreferencesKeys.TANYA_BOOK_VIEW] ?: true,
                 tanyaBookShowNikud = preferences[PreferencesKeys.TANYA_BOOK_NIKUD] ?: false,
                 sharedReaderDisplay = preferences[PreferencesKeys.SHARED_READER_DISPLAY] ?: true,
                 readerDisplayOverrides = ReaderDisplayStudy.entries.associateWith { study ->
@@ -140,7 +145,18 @@ class UserPreferencesRepository(private val context: Context) {
                     )
                 },
             )
+        }.distinctUntilChanged()
+
+    val showNewPrayersBadge: Flow<Boolean> = context.dataStore.data
+        .map { (it[PreferencesKeys.PRAYERS_TAB_VISITS] ?: 0) < PRAYERS_BADGE_VISIT_LIMIT }
+        .distinctUntilChanged()
+
+    suspend fun recordPrayersTabVisit() {
+        context.dataStore.edit { preferences ->
+            val visits = preferences[PreferencesKeys.PRAYERS_TAB_VISITS] ?: 0
+            if (visits < PRAYERS_BADGE_VISIT_LIMIT) preferences[PreferencesKeys.PRAYERS_TAB_VISITS] = visits + 1
         }
+    }
 
     suspend fun updateTrack(track: String) {
         context.dataStore.edit { it[PreferencesKeys.SELECTED_TRACK] = track }

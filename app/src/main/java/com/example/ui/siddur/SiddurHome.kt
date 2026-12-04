@@ -53,7 +53,7 @@ private fun SiddurListLabel(text: String) {
 private fun SiddurStrip(entry: SiddurAgendaEntry, featured: Boolean, hasAudio: Boolean, onOpen: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (featured) 112.dp else 76.dp)
-            .background(if (featured) Color(0xFF9FDEEF) else Color(0xFFEAF7FA))
+            .background(if (featured) Color(0xFFEAD8BE) else Color(0xFFF6EFE3))
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

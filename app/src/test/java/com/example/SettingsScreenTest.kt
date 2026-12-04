@@ -112,7 +112,8 @@ class SettingsScreenTest {
         compose.onNodeWithTag("settings_city").performScrollTo().performClick()
         compose.onNodeWithText("תל אביב - יפו").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("תל אביב - יפו", preferences.value.selectedCity) }
-        compose.onNodeWithTag("home_tanya_book_view").performScrollTo().performClick().assertIsOn()
+        compose.onNodeWithTag("home_tanya_book_view").performScrollTo().assertIsOn().performClick().assertIsOff()
+            .performClick().assertIsOn()
         compose.onNodeWithTag("settings_font_libertinus").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle {
             assertEquals("libertinus", preferences.value.fontFamily)

@@ -85,6 +85,7 @@ data class DailyRambamUiState(
     val selectedStudyDate: LocalDate = LocalDate.now(),
     val dateDrawerState: DateDrawerState = DateDrawerState.COLLAPSED,
     val selectedTab: HomeTab = HomeTab.STUDY,
+    val showNewPrayersBadge: Boolean = false,
     val showEditStudySheet: Boolean = false,
     val viewingDate: LocalDate = LocalDate.now(),
     val activeChapter: ChapterEntity? = null,
@@ -381,6 +382,11 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun observePreferences() {
+        if (com.example.BuildConfig.DEBUG) viewModelScope.launch {
+            prefsRepository.showNewPrayersBadge.collect { show ->
+                _uiState.update { it.copy(showNewPrayersBadge = show) }
+            }
+        }
         viewModelScope.launch {
             var previous: UserPreferences? = null
             prefsRepository.userPreferencesFlow.collectLatest { prefs ->
@@ -1054,7 +1060,9 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     fun selectHomeTab(tab: HomeTab) {
         // Prayers (siddur review) is reachable in debug builds only; podcasts stay closed.
         if (tab != HomeTab.STUDY && !(tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG)) return
+        if (_uiState.value.selectedTab == tab) return
         _uiState.update { it.copy(selectedTab = tab) }
+        if (tab == HomeTab.PRAYERS) viewModelScope.launch { prefsRepository.recordPrayersTabVisit() }
     }
 
     fun setShowEditStudySheet(show: Boolean) {

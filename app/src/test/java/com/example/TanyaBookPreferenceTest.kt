@@ -17,19 +17,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TanyaBookPreferenceTest {
-    @Test fun `book view is opt in and preference survives new repository`() = runBlocking {
-        assertFalse(UserPreferences().tanyaBookView)
+    @Test fun `book view is the default and opting out survives new repository`() = runBlocking {
+        assertTrue(UserPreferences().tanyaBookView)
         assertFalse(UserPreferences().tanyaBookShowNikud)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = UserPreferencesRepository(context)
         val generalNikud = repo.userPreferencesFlow.first().showNikud
-        repo.updateTanyaBookView(true)
-        assertTrue(UserPreferencesRepository(context).userPreferencesFlow.first().tanyaBookView)
+        assertTrue(repo.userPreferencesFlow.first().tanyaBookView)
         repo.updateTanyaBookView(false)
-        assertFalse(repo.userPreferencesFlow.first().tanyaBookView)
+        assertFalse(UserPreferencesRepository(context).userPreferencesFlow.first().tanyaBookView)
         repo.updateTanyaBookNikud(true)
         assertTrue(repo.userPreferencesFlow.first().tanyaBookShowNikud)
         assertEquals(generalNikud, repo.userPreferencesFlow.first().showNikud)
         repo.updateTanyaBookNikud(false)
+        repo.updateTanyaBookView(true)
     }
 }

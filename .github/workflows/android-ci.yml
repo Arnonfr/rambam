@@ -76,6 +76,8 @@ jobs:
           --tests com.example.ReaderFontSelectionTest
           --tests com.example.GlobalReaderPreferencesTest
           --tests com.example.PrayerReaderAudioTest
+          --tests com.example.HomeUnavailableTabsTest
+          --tests com.example.TanyaBookPreferenceTest
           --tests com.example.ReaderFeedbackTest
           --tests com.example.RambamAudioVisibilityTest
           --tests com.example.TanyaAudioVisibilityTest

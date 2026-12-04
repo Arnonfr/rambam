@@ -496,7 +496,8 @@ fun StudyCompletionHint(modifier: Modifier = Modifier) {
 fun FloatingDarkNavBar(
     selectedTab: HomeTab,
     onSelectTab: (HomeTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showNewPrayersBadge: Boolean = false,
 ) {
     val context = LocalContext.current
     val constructionToast = remember(context) { Toast.makeText(context, "בבניה", Toast.LENGTH_SHORT) }
@@ -510,14 +511,26 @@ fun FloatingDarkNavBar(
                 listOf(HomeTab.STUDY to "שיעורים", HomeTab.PRAYERS to "תפילות", HomeTab.PODCASTS to "פודקאסטים").forEach { (tab, label) ->
                     val active = selectedTab == tab
                     Box(Modifier.weight(1f).fillMaxHeight().padding(4.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(if (active) Color.White else Color.Transparent)
+                        .background(if (active) Color.White else Color.Transparent, RoundedCornerShape(24.dp))
                         .clickable { if (tab == HomeTab.STUDY || (tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG)) onSelectTab(tab) else constructionToast.show() }
                         .testTag("home_tab_${tab.name}"), contentAlignment = Alignment.Center) {
                         Text(label,
                             textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 16.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) Color.Black else Color(0xFF777777))
+                        if (tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG && showNewPrayersBadge) {
+                            Text(
+                                text = "חדש",
+                                modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)
+                                    .background(Color(0xFFFFD500), RoundedCornerShape(50))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    .testTag("home_prayers_new_badge"),
+                                color = Color.Black,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
