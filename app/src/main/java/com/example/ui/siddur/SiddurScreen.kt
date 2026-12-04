@@ -133,6 +133,7 @@ fun SiddurScreen(
                 return@Box
             }
             val pages = remember(loaded, service) { loaded.pages.filter { it.number in service.firstPage..service.lastPage } }
+            val pageLayouts = rememberSiddurPageLayouts(loaded.referenceWidth, SiddurFontFamily, colors)
             val (flow, headings) = remember(loaded, service) { readingFlow(serviceFlow(loaded, service)) }
             val parts = remember(headings) { siddurParts(service, headings) }
             fun saved(key: String, size: Int) = prefs.getInt("${key}_${service.id}", 0).coerceIn(0, (size - 1).coerceAtLeast(0))
@@ -167,7 +168,7 @@ fun SiddurScreen(
                     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { pages[it].number }) { index ->
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                             .padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 112.dp)) {
-                            SiddurPageView(pages[index], loaded.referenceWidth, SiddurFontFamily, colors)
+                            SiddurPageView(pages[index], pageLayouts)
                         }
                     }
                 } else if (mode == "book") {
@@ -175,7 +176,7 @@ fun SiddurScreen(
                     LazyColumn(state = pageList, modifier = Modifier.weight(1f).fillMaxWidth().testTag("siddur_pages"),
                         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 0.dp, bottom = 112.dp)) {
                         itemsIndexed(pages, key = { _, p -> p.number }) { i, page ->
-                            SiddurPageView(page, loaded.referenceWidth, SiddurFontFamily, colors)
+                            SiddurPageView(page, pageLayouts)
                             if (i < pages.lastIndex) HorizontalDivider(Modifier.padding(top = 24.dp, bottom = 24.dp), thickness = 1.dp, color = colors.edge)
                         }
                     }

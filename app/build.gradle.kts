@@ -17,7 +17,7 @@ android {
     applicationId = "com.aistudio.dailyrambam.kzjvw"
     minSdk = 24
     targetSdk = 36
-    versionCode = 153
+    versionCode = 159
     versionName = "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -69,6 +69,8 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  // Standalone APKs carry the speech engine for every supported ABI.
+  packaging.jniLibs.useLegacyPackaging = true
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

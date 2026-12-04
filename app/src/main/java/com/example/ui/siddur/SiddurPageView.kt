@@ -1,5 +1,6 @@
 package com.example.ui.siddur
 
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,11 +38,11 @@ fun siddurPaper(theme: String) = when (theme) {
     else -> SiddurPaper(Color(0xFFFFFDF8), Color(0xFF231F1A), Color(0xFF504331), Color(0xFF6F6257), Color(0xFFE9E4D9))
 }
 
-private sealed interface Op
+internal sealed interface Op
 private class TextOp(val layout: TextLayoutResult, val x: Float, val y: Float, val color: Color) : Op
 private class LineOp(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val stroke: Float, val color: Color) : Op
 
-private class Laid(val ops: List<Op>, val height: Float)
+internal class Laid(val ops: List<Op>, val height: Float)
 
 /**
  * Lays a printed page out like the reference HTML renderer: font size relative to a 330-unit text width,
@@ -54,11 +55,14 @@ private class PageComposer(
     private val reference: Float,
 ) {
     private val ops = mutableListOf<Op>()
+    private val styles = mutableMapOf<Float, TextStyle>()
     private val unit = width / reference // px per layout unit (cqi-like)
     private val target = width * 308f / 330f
 
-    private fun style(px: Float) = with(density) {
-        TextStyle(fontFamily = family, fontSize = px.toSp(), textDirection = TextDirection.Rtl)
+    private fun style(px: Float) = styles.getOrPut(px) {
+        with(density) {
+            TextStyle(fontFamily = family, fontSize = px.toSp(), textDirection = TextDirection.Rtl)
+        }
     }
     private fun measure(text: AnnotatedString, px: Float, maxWidth: Int? = null): TextLayoutResult =
         measurer.measure(text, style(px), softWrap = maxWidth != null, maxLines = if (maxWidth == null) 1 else 20,
@@ -114,19 +118,23 @@ private class PageComposer(
         val base = band.size * unit
         val rows = band.lines ?: wrap(band.text, base, target)
         val tokenRows = tokensFor(band, rows)
+        fun measureRows(px: Float) = tokenRows.map { row ->
+            row.map { token -> measure(token.text, px * token.scale) }
+        }
         val space0 = spaceAt(base)
-        val longest = tokenRows.maxOfOrNull { row ->
-            row.sumOf { t -> widthOf(measure(t.text, base * t.scale)).toDouble() }.toFloat() + space0 * (row.size - 1).coerceAtLeast(0)
+        val atBaseSize = measureRows(base)
+        val longest = atBaseSize.maxOfOrNull { row ->
+            row.sumOf { widthOf(it).toDouble() }.toFloat() + space0 * (row.size - 1).coerceAtLeast(0)
         } ?: 0f
         var px = base * if (longest > 0) min(1f, min(target, fitWidth) / longest) else 1f
         // Measure at the final size; shrink a little more if a line still overflows the column.
-        var measured = tokenRows.map { row -> row.map { measure(it.text, px * it.scale) } }
-        var space = spaceAt(px)
-        repeat(3) {
+        var measured = if (px == base) atBaseSize else measureRows(px)
+        var space = if (px == base) space0 else spaceAt(px)
+        for (attempt in 1..3) {
             val worst = measured.maxOfOrNull { row -> row.sumOf { widthOf(it).toDouble() }.toFloat() + space * (row.size - 1) } ?: 0f
-            if (worst <= avail * 1.001f) return@repeat
+            if (worst <= avail * 1.001f) break
             px *= avail / worst * .985f
-            measured = tokenRows.map { row -> row.map { measure(it.text, px * it.scale) } }
+            measured = measureRows(px)
             space = spaceAt(px)
         }
         val rubric = band.kind == "rubric"
@@ -259,14 +267,38 @@ private class PageComposer(
     }
 }
 
+internal class SiddurPageLayouts(
+    private val measurer: TextMeasurer,
+    private val density: Density,
+    private val family: FontFamily,
+    private val colors: SiddurPaper,
+    private val reference: Float,
+) {
+    private val pages = LruCache<Pair<Int, Float>, Laid>(6)
+
+    fun layout(page: SiddurPage, width: Float): Laid {
+        val key = page.number to width
+        return pages.get(key) ?: PageComposer(measurer, density, family, colors, width, reference)
+            .page(page).also { pages.put(key, it) }
+    }
+}
+
 @Composable
-fun SiddurPageView(page: SiddurPage, reference: Float, family: FontFamily, colors: SiddurPaper, modifier: Modifier = Modifier) {
+internal fun rememberSiddurPageLayouts(reference: Float, family: FontFamily, colors: SiddurPaper): SiddurPageLayouts {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 384)
+    return remember(measurer, density, family, colors, reference) {
+        SiddurPageLayouts(measurer, density, family, colors, reference)
+    }
+}
+
+@Composable
+internal fun SiddurPageView(page: SiddurPage, layouts: SiddurPageLayouts, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
-        val measurer = rememberTextMeasurer(cacheSize = 64)
-        val laid = remember(page, widthPx, colors, family) {
-            PageComposer(measurer, density, family, colors, widthPx, reference).page(page)
+        val laid = remember(page, widthPx, layouts) {
+            layouts.layout(page, widthPx)
         }
         Canvas(Modifier.fillMaxWidth().height(with(density) { laid.height.toDp() }).testTag("siddur_page_${page.number}")) {
             for (op in laid.ops) when (op) {
