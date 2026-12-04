@@ -32,7 +32,7 @@ class PrayerAudioPlaybackTest {
         val service = PrayerServices.group(PrayerRepository(context).load(date).sections).single { it.id == "shacharit" }
         rule.setContent { DailyRambamTheme {
             PrayerReaderScreen(service, UserPreferences(keepScreenOn = false), {}, null, null,
-                {}, {}, {}, {}, {}, {}, date)
+                {}, {}, {}, {}, {}, {}, date, audioEnabled = true)
         } }
         rule.onNodeWithTag("prayer_audio_start").assertExists()
         rule.onNodeWithTag("prayer_audio_toggle").assertDoesNotExist()

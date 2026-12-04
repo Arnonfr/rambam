@@ -48,7 +48,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-val SiddurFontFamily = FontFamily(Font(R.font.derech_vilna_siddur))
+private val SiddurFontFamily = FontFamily(Font(R.font.derech_vilna_siddur))
 
 private const val ACCENT = 0xFF154952
 
@@ -260,7 +260,7 @@ private fun SiddurContentsSheet(service: SiddurService, parts: List<SiddurPart>,
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp)) {
                 Text("תוכן התפילה", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
-                Text(service.title, fontFamily = SiddurFontFamily, fontSize = 30.sp, color = colors.ink)
+                Text(service.title, fontSize = 30.sp, color = colors.ink)
             }
             HorizontalDivider(color = colors.edge)
             LazyColumn(state = state, modifier = Modifier.fillMaxWidth().testTag("siddur_section_list"),
@@ -280,7 +280,7 @@ private fun SiddurContentsSheet(service: SiddurService, parts: List<SiddurPart>,
                                 .padding(start = 24.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.width(3.dp).height(26.dp).background(if (on) accent else Color.Transparent))
                                 Spacer(Modifier.width(14.dp))
-                                Text(row.title, fontFamily = SiddurFontFamily, fontSize = 21.sp, color = colors.ink,
+                                Text(row.title, fontSize = 21.sp, color = colors.ink,
                                     modifier = Modifier.weight(1f).padding(vertical = 9.dp))
                                 if (on) Text("כאן", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
                             }

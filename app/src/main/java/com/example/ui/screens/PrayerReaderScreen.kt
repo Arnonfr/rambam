@@ -56,7 +56,8 @@ fun PrayerReaderScreen(
     onNikudToggle: (Boolean) -> Unit,
     onThemeChange: (String) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
-    date: LocalDate = LocalDate.now()
+    date: LocalDate = LocalDate.now(),
+    audioEnabled: Boolean = BuildConfig.PRAYER_AUDIO_ENABLED
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -67,11 +68,14 @@ fun PrayerReaderScreen(
     val scope = rememberCoroutineScope()
     var sectionPicker by remember { mutableStateOf(false) }
     var audioPicker by remember { mutableStateOf(false) }
-    val audio = remember(service.id, date) { PrayerAudioPlayer(context, service.id, date, BuildConfig.DEBUG) }
-    val audioState by audio.state.collectAsState()
+    val audio = remember(service.id, date, audioEnabled) {
+        if (audioEnabled) PrayerAudioPlayer(context, service.id, date, BuildConfig.DEBUG) else null
+    }
+    val audioState = audio?.state?.collectAsState()?.value ?: PrayerAudioState()
     // Weekday Shacharit conditions for the date; the reader text itself is not filtered by them.
     val prayerDay = remember(date) { PrayerDayRules.of(date) }
-    val audioCatalog by produceState(Pair(emptyMap<String, PrayerAudioClip>(), emptyList<PrayerAudioOrderStep>()), date) {
+    val audioCatalog by produceState(Pair(emptyMap<String, PrayerAudioClip>(), emptyList<PrayerAudioOrderStep>()), date, audioEnabled) {
+        if (!audioEnabled) return@produceState
         value = withContext(Dispatchers.IO) {
             Pair(runCatching { PrayerAudioCatalog.load(context, date.dayOfWeek, BuildConfig.DEBUG) }.getOrDefault(emptyMap()),
                 runCatching { PrayerAudioOrder.load(context) }.getOrDefault(emptyList()))
@@ -82,7 +86,7 @@ fun PrayerReaderScreen(
         else PrayerAudioPlan.forService(service, audioCatalog.first, audioCatalog.second, prayerDay.flags(minyan = false))
     }
     var audioNotice by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(audio) { onDispose { audio.close() } }
+    DisposableEffect(audio) { onDispose { audio?.close() } }
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(78.dp) }
     val manager = remember { ContentReadingAnchorManager(context) }
@@ -178,7 +182,7 @@ fun PrayerReaderScreen(
             }
             Column(Modifier.align(Alignment.TopCenter).onSizeChanged { headerHeight = with(density) { it.height.toDp() } }) {
                 CompactReaderHeader(service.title, currentSection.title, Color(0xFF73D4ED), progress, preferences.readerTheme)
-                PrayerAudioControls(audioState, preferences.readerTheme,
+                if (audio != null) PrayerAudioControls(audioState, preferences.readerTheme,
                     onStart = {
                         prayerDay.outOfScope?.let { audioNotice = "האודיו מסודר לימי חול וחול המועד. היום: $it. אפשר להמשיך לקרוא." }
                         audioStepAtReadingPosition()?.let { audio.start(audioSteps, it.id, resume = true) }
@@ -193,12 +197,12 @@ fun PrayerReaderScreen(
             }
             FloatingReaderBar("", currentSection.title, progress, onBack, {}, { typography = true },
                 preferences.readerTheme,
-                if (audioState.active) ({
+                if (audio != null && audioState.active) ({
                     val next = audioSteps.indexOfFirst { it.id == audioState.stepId } + 1
                     audioSteps.getOrNull(next)?.let { audio.start(audioSteps, it.id); jumpToAudioStep(it) }
                     Unit
                 }) else if (current < service.sections.lastIndex) ({ jumpTo(current + 1) }) else onNextPrayer,
-                if (audioState.active) ({
+                if (audio != null && audioState.active) ({
                     val prev = audioSteps.indexOfFirst { it.id == audioState.stepId } - 1
                     audioSteps.getOrNull(prev)?.let { audio.start(audioSteps, it.id); jumpToAudioStep(it) }
                     Unit
@@ -206,9 +210,9 @@ fun PrayerReaderScreen(
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), prayerNavigation = true,
                 onOpenPrayerSections = { if (audioState.active) audioPicker = true else sectionPicker = true })
         }
-        if (audioState.error != null) AlertDialog(onDismissRequest = { audio.clearError() },
+        if (audio != null && audioState.error != null) AlertDialog(onDismissRequest = { audio.clearError() },
             containerColor = background, titleContentColor = foreground, textContentColor = foreground,
-            title = { Text("אודיו לתפילה") }, text = { Text(audioState.error!!) },
+            title = { Text("אודיו לתפילה") }, text = { Text(audioState.error) },
             confirmButton = { Row {
                 TextButton(onClick = { audio.clearError(); audioPicker = true }) { Text("בחירת מקטע") }
                 val nextId = audioState.nextAvailableId
@@ -222,7 +226,7 @@ fun PrayerReaderScreen(
             containerColor = background, titleContentColor = foreground, textContentColor = foreground,
             title = { Text("אודיו לתפילה") }, text = { Text(audioNotice!!) },
             confirmButton = { TextButton(onClick = { audioNotice = null }) { Text("המשך קריאה") } })
-        if (audioPicker) ModalBottomSheet(onDismissRequest = { audioPicker = false },
+        if (audio != null && audioPicker) ModalBottomSheet(onDismissRequest = { audioPicker = false },
             containerColor = background, contentColor = foreground) {
             Text("${service.title} · מקטעי האודיו", style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(20.dp))

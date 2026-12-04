@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.prayers.PrayerService
 import com.example.data.siddur.SiddurAgendaEntry
 import com.example.data.siddur.SiddurService
@@ -32,7 +33,7 @@ fun SiddurPrayerList(
     val next = agenda.firstOrNull()
     val following = agenda.drop(1) + supplementary.filterNot { it.id == "shacharit" }
         .map { SiddurAgendaEntry(it.id, it.title) }
-    val hasShacharitAudio = supplementary.any { it.id == "shacharit" }
+    val hasShacharitAudio = BuildConfig.PRAYER_AUDIO_ENABLED && supplementary.any { it.id == "shacharit" }
     LazyColumn(modifier.fillMaxWidth().background(Color.White), contentPadding = PaddingValues(bottom = 80.dp)) {
         if (next != null) {
             item("next_prayer_header") { SiddurListLabel("התפילה הבאה") }

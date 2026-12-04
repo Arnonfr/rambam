@@ -28,13 +28,26 @@ import java.time.LocalDate
 @Config(sdk = [35], qualifiers = "w412dp-h892dp-mdpi")
 class PrayerReaderAudioTest {
     @get:Rule val rule = createComposeRule()
-    @Test fun readerOpensWithoutStartingAudioAndOffersExplicitSectionSelection() {
+
+    @Test fun defaultReaderHidesPrayerAudioControls() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val date = LocalDate.of(2026, 10, 5)
         val service = PrayerServices.group(PrayerRepository(context).load(date).sections).single { it.id == "shacharit" }
         rule.setContent { DailyRambamTheme {
             PrayerReaderScreen(service, UserPreferences(keepScreenOn = false), {}, null, null,
                 {}, {}, {}, {}, {}, {}, date)
+        } }
+        rule.onNodeWithTag("prayer_audio_start").assertDoesNotExist()
+        rule.onNodeWithTag("prayer_audio_sections").assertDoesNotExist()
+    }
+
+    @Test fun readerOpensWithoutStartingAudioAndOffersExplicitSectionSelection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val date = LocalDate.of(2026, 10, 5)
+        val service = PrayerServices.group(PrayerRepository(context).load(date).sections).single { it.id == "shacharit" }
+        rule.setContent { DailyRambamTheme {
+            PrayerReaderScreen(service, UserPreferences(keepScreenOn = false), {}, null, null,
+                {}, {}, {}, {}, {}, {}, date, audioEnabled = true)
         } }
         rule.onNodeWithTag("prayer_audio_start").assertExists()
         rule.onNodeWithTag("prayer_audio_toggle").assertDoesNotExist()
