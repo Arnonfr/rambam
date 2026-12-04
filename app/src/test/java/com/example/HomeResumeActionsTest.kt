@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.UserPreferences
 import com.example.data.prayers.PrayerSection
 import com.example.data.prayers.PrayerService
@@ -17,6 +18,8 @@ import com.example.domain.zmanim.ZmanResult
 import com.example.domain.zmanim.ZmanimDay
 import com.example.domain.zmanim.ZmanimPreferences
 import com.example.ui.siddur.SiddurPrayerList
+import com.example.ui.siddur.sectionPreferenceKey
+import com.example.ui.siddur.siddurPrefs
 import com.example.ui.DailyRambamUiState
 import com.example.ui.screens.MainContentList
 import com.example.ui.theme.DailyRambamTheme
@@ -94,8 +97,37 @@ class HomeResumeActionsTest {
         compose.onNodeWithTag("home_prayer_${SiddurService.MAARIV.id}").assertExists()
         compose.onNodeWithText("שחרית").assertDoesNotExist()
         compose.onAllNodesWithTag("home_prayer_${SiddurService.SHACHARIT.id}").assertCountEquals(1)
-        compose.onNodeWithTag("home_prayer_$CHANUKAH_LIGHTING_ID").performClick()
+        val lighting = "home_prayer_$CHANUKAH_LIGHTING_ID"
+        compose.onNodeWithTag("home_prayer_list").performScrollToNode(hasTestTag(lighting))
+        compose.onNodeWithTag(lighting).performClick()
         assertEquals(CHANUKAH_LIGHTING_ID, destination)
+    }
+
+    @Test fun prayerRowsResumeOrOpenASelectedSectionDirectly() {
+        val mincha = SiddurService.MINCHA
+        val prefs = ApplicationProvider.getApplicationContext<android.content.Context>().siddurPrefs()
+        val previous = prefs.getString(mincha.sectionPreferenceKey, null)
+        prefs.edit().putString(mincha.sectionPreferenceKey, "tachanun-minchah").apply()
+        var prayer: String? = null
+        var section: Pair<String, String>? = null
+        try {
+            compose.setContent {
+                DailyRambamTheme {
+                    SiddurPrayerList(emptyList(), emptyList(), onOpen = { prayer = it },
+                        onOpenSection = { id, anchor -> section = id to anchor })
+                }
+            }
+            compose.onNodeWithTag("home_prayer_${SiddurService.SHACHARIT.id}_resume")
+                .assertTextContains("הודו")
+            compose.onNodeWithTag("home_prayer_${mincha.id}_resume").assertTextContains("תחנון").performClick()
+            compose.runOnIdle { assertEquals(mincha.id, prayer) }
+            compose.onNodeWithTag("home_prayer_${mincha.id}_sections").performClick()
+            compose.onNodeWithText("קטעי התפילה").assertExists()
+            compose.onNodeWithTag("siddur_section_minchah-ashrei").performClick()
+            compose.runOnIdle { assertEquals(mincha.id to "minchah-ashrei", section) }
+        } finally {
+            prefs.edit().putString(mincha.sectionPreferenceKey, previous).apply()
+        }
     }
 
     @Test fun `personal chapters appear alongside daily only after adding an entry`() {

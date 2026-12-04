@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
             val lifecycleOwner = LocalLifecycleOwner.current
             var prayerId by rememberSaveable { mutableStateOf<String?>(null) }
+            var prayerAnchor by remember { mutableStateOf<String?>(null) }
             val pendingWidgetStudy by widgetRequest.collectAsStateWithLifecycle()
             LaunchedEffect(pendingWidgetStudy) {
                 val study = pendingWidgetStudy ?: return@LaunchedEffect
@@ -289,6 +290,7 @@ class MainActivity : ComponentActivity() {
                             com.example.ui.siddur.SiddurScreen(
                                 service = com.example.data.siddur.SiddurService.byId(prayerId)!!,
                                 preferences = readerPreferences,
+                                openingSectionAnchor = prayerAnchor,
                                 onBack = { prayerId = null },
                                 onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
                                 onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
@@ -621,7 +623,14 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenHayomYom = { viewModel.openHayomYomReader(true) },
                                 prayerSections = prayers?.sections.orEmpty(),
-                                onOpenPrayer = { prayerId = it }
+                                onOpenPrayer = { id ->
+                                    prayerAnchor = null
+                                    prayerId = id
+                                },
+                                onOpenPrayerSection = { id, anchor ->
+                                    prayerAnchor = anchor
+                                    prayerId = id
+                                }
                             )
                         }
 

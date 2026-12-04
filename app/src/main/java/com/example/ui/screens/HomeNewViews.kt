@@ -90,7 +90,8 @@ fun MainContentList(
     onGetRambamLesson: (String) -> DailyLessonResult? = { uiState.dailyLesson },
     onOpenRambamTrack: (String) -> Unit = { onOpenDailyLesson() },
     onResumeStudy: (String) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPrayerSection: (String, String) -> Unit = { id, _ -> onOpenPrayer(id) },
 ) {
     val servicePlayback by com.example.data.prayers.audio.StudyPlaybackStatus.state.collectAsState()
     val activePlayback = playback ?: servicePlayback
@@ -103,7 +104,7 @@ fun MainContentList(
     }
     if (uiState.selectedTab == HomeTab.PRAYERS) {
         com.example.ui.siddur.SiddurPrayerList(siddurAgenda,
-            com.example.data.prayers.PrayerServices.group(prayerSections), onOpenPrayer, modifier)
+            com.example.data.prayers.PrayerServices.group(prayerSections), onOpenPrayer, modifier, onOpenPrayerSection)
         return
     }
     val rambamSubtitle = remember(uiState.dailyLesson) {

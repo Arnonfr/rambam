@@ -1,7 +1,6 @@
 package com.example.ui.siddur
 
 import android.app.Activity
-import android.content.Context
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -60,8 +59,6 @@ fun serviceFlow(book: SiddurBook, service: SiddurService): List<Pair<Int, Siddur
     return all.subList(start, end)
 }
 
-private fun Context.siddurPrefs() = getSharedPreferences("siddur_reader", Context.MODE_PRIVATE)
-
 private data class ReadingPosition(val index: Int, val offset: Int = 0)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,6 +73,7 @@ fun SiddurScreen(
     onNikudToggle: (Boolean) -> Unit,
     onThemeChange: (String) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
+    openingSectionAnchor: String? = null,
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -106,7 +104,10 @@ fun SiddurScreen(
             val pages = remember(loaded, service) { loaded.pages.filter { it.number in service.firstPage..service.lastPage } }
             val pageLayouts = rememberSiddurPageLayouts(loaded.referenceWidth, SiddurFontFamily, colors)
             val (flow, sections) = remember(loaded, service) { siddurSections(service, serviceFlow(loaded, service)) }
-            val defaultSection = sections.firstOrNull { it.anchor == service.defaultSectionAnchor }
+            val requestedSection = sections.firstOrNull { it.anchor == openingSectionAnchor }
+            val lastSection = prefs.getString(service.sectionPreferenceKey, null)
+            val fallbackSection = sections.firstOrNull { it.anchor == lastSection }
+                ?: sections.firstOrNull { it.anchor == service.defaultSectionAnchor }
             val pageWidth = with(LocalDensity.current) { constraints.maxWidth - 2 * 10.dp.roundToPx() }.toFloat()
             fun bookPosition(section: SiddurSection): ReadingPosition {
                 val index = pages.indexOfFirst { it.number == section.page }
@@ -123,10 +124,12 @@ fun SiddurScreen(
                 } else fallback
             }
             val initialBook = remember(service, pageWidth) {
-                saved("page", pages.size, defaultSection?.let(::bookPosition) ?: ReadingPosition(0))
+                requestedSection?.let(::bookPosition)
+                    ?: saved("page", pages.size, fallbackSection?.let(::bookPosition) ?: ReadingPosition(0))
             }
             val initialFlow = remember(service) {
-                saved("flow", flow.size, ReadingPosition(defaultSection?.flowIndex ?: 0))
+                requestedSection?.let { ReadingPosition(it.flowIndex) }
+                    ?: saved("flow", flow.size, ReadingPosition(fallbackSection?.flowIndex ?: 0))
             }
             val pager = rememberPagerState(initialPage = initialBook.index) { pages.size }
             val pageList = rememberLazyListState(initialBook.index, initialBook.offset)
@@ -143,10 +146,21 @@ fun SiddurScreen(
             } else ReadingPosition(pageList.firstVisibleItemIndex, pageList.firstVisibleItemScrollOffset)
             fun currentPosition() = if (inBook) currentBookPosition()
                 else ReadingPosition(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+            fun sectionAt(position: ReadingPosition): SiddurSection? {
+                val page = pages.getOrNull(position.index)?.number
+                val anchors = if (inBook && page != null && sections.any { it.page == page })
+                    pageLayouts.layout(pages[position.index], pageWidth).anchors else emptyMap()
+                return sections.lastOrNull { section ->
+                    if (!inBook) section.flowIndex <= position.index
+                    else page != null && (section.page < page ||
+                        (section.page == page && (anchors[section.anchor] ?: 0) <= position.offset))
+                } ?: sections.firstOrNull()
+            }
             fun save(position: ReadingPosition) {
                 val key = if (inBook) "page" else "flow"
                 prefs.edit().putInt("${key}_${service.id}", position.index)
-                    .putInt("${key}_offset_${service.id}", position.offset).apply()
+                    .putInt("${key}_offset_${service.id}", position.offset)
+                    .putString(service.sectionPreferenceKey, sectionAt(position)?.anchor).apply()
             }
             LaunchedEffect(service, inBook, sideways) {
                 snapshotFlow { currentPosition() }.collectLatest { position ->
@@ -156,17 +170,7 @@ fun SiddurScreen(
             }
             DisposableEffect(service, inBook, sideways) { onDispose { save(currentPosition()) } }
             val currentSection by remember(service, sections, pageWidth, pageLayouts, inBook, sideways) {
-                derivedStateOf {
-                    val position = currentPosition()
-                    val page = pages.getOrNull(position.index)?.number
-                    val anchors = if (inBook && page != null && sections.any { it.page == page })
-                        pageLayouts.layout(pages[position.index], pageWidth).anchors else emptyMap()
-                    sections.lastOrNull { section ->
-                        if (!inBook) section.flowIndex <= position.index
-                        else page != null && (section.page < page ||
-                            (section.page == page && (anchors[section.anchor] ?: 0) <= position.offset))
-                    } ?: sections.firstOrNull()
-                }
+                derivedStateOf { sectionAt(currentPosition()) }
             }
             val sectionTitle = currentSection?.title ?: service.title
             val progress by remember(service, inBook, sideways) {
@@ -235,9 +239,12 @@ fun SiddurScreen(
                 onOpenPrayerSections = if (sections.size > 1) ({ contents = true }) else null)
 
             if (contents) SiddurContentsSheet(
-                sections.filterNot { it == currentSection }, colors,
+                sections.filterNot { it == currentSection }.associate { it.anchor to it.title }, colors,
                 onDismiss = { contents = false },
-                onSelect = { contents = false; goTo(it) },
+                onSelect = { anchor ->
+                    contents = false
+                    sections.firstOrNull { it.anchor == anchor }?.let { goTo(it) }
+                },
             )
             if (typography) ReaderTypographySheet(preferences = preferences, onDismiss = { typography = false },
                 onFontSizeChange = onFontSizeChange, onLineSpacingChange = onLineSpacingChange,
@@ -285,25 +292,26 @@ fun SiddurScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SiddurContentsSheet(
-    sections: List<SiddurSection>,
+internal fun SiddurContentsSheet(
+    sections: Map<String, String>,
     colors: SiddurPaper,
     onDismiss: () -> Unit,
-    onSelect: (SiddurSection) -> Unit,
+    onSelect: (String) -> Unit,
 ) {
+    val rows = remember(sections) { sections.entries.toList() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.paper, contentColor = colors.ink) {
         Text("קטעי התפילה", fontSize = 18.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp))
         LazyColumn(Modifier.fillMaxWidth().testTag("siddur_section_list"), contentPadding = PaddingValues(bottom = 16.dp)) {
-            itemsIndexed(sections, key = { _, section -> section.anchor }) { _, section ->
+            itemsIndexed(rows, key = { _, section -> section.key }) { _, (anchor, title) ->
                 TextButton(
-                    onClick = { onSelect(section) },
+                    onClick = { onSelect(anchor) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                        .testTag("siddur_section_${section.anchor}"),
+                        .testTag("siddur_section_$anchor"),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.ink),
                 ) {
-                    Text(section.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), fontSize = 16.sp)
+                    Text(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), fontSize = 16.sp)
                 }
             }
         }

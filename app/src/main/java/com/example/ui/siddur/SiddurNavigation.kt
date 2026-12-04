@@ -1,5 +1,6 @@
 package com.example.ui.siddur
 
+import android.content.Context
 import com.example.data.siddur.SiddurFlowBlock
 import com.example.data.siddur.SiddurService
 
@@ -10,11 +11,8 @@ internal data class SiddurSection(
     val flowIndex: Int,
 )
 
-internal fun siddurSections(
-    service: SiddurService,
-    blocks: List<Pair<Int, SiddurFlowBlock>>,
-): Pair<List<Pair<Int, SiddurFlowBlock>>, List<SiddurSection>> {
-    val titles = when (service) {
+internal val SiddurService.sectionTitles: Map<String, String>
+    get() = when (this) {
         SiddurService.SHACHARIT -> mapOf(
             "morning-blessings" to "ברכות השחר",
             "hodu" to "הודו",
@@ -37,6 +35,20 @@ internal fun siddurSections(
             "aleinu-maariv" to "עלינו לשבח",
         )
     }
+internal fun Context.siddurPrefs() = getSharedPreferences("siddur_reader", Context.MODE_PRIVATE)
+
+internal val SiddurService.sectionPreferenceKey: String get() = "section_$id"
+
+internal fun SiddurService.sectionTitle(anchor: String?): String {
+    val titles = sectionTitles
+    return anchor?.let(titles::get) ?: titles.getValue(defaultSectionAnchor)
+}
+
+internal fun siddurSections(
+    service: SiddurService,
+    blocks: List<Pair<Int, SiddurFlowBlock>>,
+): Pair<List<Pair<Int, SiddurFlowBlock>>, List<SiddurSection>> {
+    val titles = service.sectionTitles
     val text = mutableListOf<Pair<Int, SiddurFlowBlock>>()
     val sections = mutableListOf<SiddurSection>()
     for ((page, block) in blocks) {
