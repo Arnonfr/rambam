@@ -31,22 +31,18 @@ fun SiddurPrayerList(
     modifier: Modifier = Modifier
 ) {
     val next = agenda.firstOrNull()
-    val following = agenda.drop(1) + supplementary.filterNot { it.id == "shacharit" }
-        .map { SiddurAgendaEntry(it.id, it.title) }
+    val prayers = (SiddurService.entries.map { SiddurAgendaEntry(it.id, it.title) } +
+        agenda.filter { SiddurService.byId(it.id) == null } +
+        supplementary.filterNot { it.id == "shacharit" }.map { SiddurAgendaEntry(it.id, it.title) })
+        .distinctBy { it.id }
     val hasShacharitAudio = BuildConfig.PRAYER_AUDIO_ENABLED && supplementary.any { it.id == "shacharit" }
     LazyColumn(modifier.fillMaxWidth().background(Color.White), contentPadding = PaddingValues(bottom = 80.dp)) {
         if (next != null) {
             item("next_prayer_header") { SiddurListLabel("התפילה הבאה") }
-            item(next.id) { SiddurStrip(next, true, hasShacharitAudio, onOpen) }
+            item("next_prayer") { SiddurStrip(next, true, hasShacharitAudio, onOpen) }
         }
-        if (following.isNotEmpty()) {
-            item("following_prayers_header") {
-                SiddurListLabel(if (next == null) "תפילות" else "התפילות אחריה")
-            }
-            items(following, key = { it.id }) { SiddurStrip(it, false, hasShacharitAudio, onOpen) }
-        } else if (next == null) {
-            item("no_prayers") { SiddurListLabel("אין תפילות זמינות") }
-        }
+        item("all_prayers_header") { SiddurListLabel("כל התפילות") }
+        items(prayers, key = { it.id }) { SiddurStrip(it, false, hasShacharitAudio, onOpen) }
     }
 }
 
@@ -66,18 +62,18 @@ private fun SiddurStrip(entry: SiddurAgendaEntry, featured: Boolean, hasAudio: B
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp)
-                .clickable(role = Role.Button) { onOpen(entry.id) }.testTag("home_prayer_${entry.id}"),
+                .clickable(role = Role.Button) { onOpen(entry.id) }
+                .testTag(if (featured) "home_next_prayer" else "home_prayer_${entry.id}"),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Color.Black, modifier = Modifier.size(34.dp))
             Column(Modifier.weight(1f)) {
                 Text(entry.title, fontSize = if (featured) 25.sp else 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                entry.detail?.let { Text(it, fontSize = 14.sp, color = Color(0xFF35474C)) }
             }
             Icon(Icons.Default.KeyboardArrowLeft, contentDescription = null, tint = Color.Black)
         }
-        if (hasAudio && entry.id == SiddurService.SHACHARIT.id) {
+        if (hasAudio && !featured && entry.id == SiddurService.SHACHARIT.id) {
             TextButton(onClick = { onOpen("shacharit") }, modifier = Modifier.testTag("home_shacharit_audio")) {
                 Text("להקלטות", color = Color(0xFF173E46))
             }

@@ -77,28 +77,26 @@ enum class SiddurService(val id: String, val title: String, val firstPage: Int, 
         fun byId(id: String?) = entries.firstOrNull { it.id == id }
 
         /**
-         * The prayer whose time it is now, with a short note on until when (Chabad.org zmanim of the selected place).
+         * The prayer whose time it is now, based on the zmanim of the selected place.
          * Shacharit until midday, Mincha until sunset, Maariv from sunset until dawn. Without zmanim: by the clock.
          */
-        fun upcoming(now: java.time.Instant, day: com.example.domain.zmanim.ZmanimDay?): Pair<SiddurService, String> {
+        fun upcoming(now: java.time.Instant, day: com.example.domain.zmanim.ZmanimDay?): SiddurService {
             val zone = day?.zone ?: java.time.ZoneId.systemDefault()
             val local = now.atZone(zone)
-            val fmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
             fun at(id: com.example.domain.zmanim.ZmanId) = day?.takeIf { it.date == local.toLocalDate() }
                 ?.times?.firstOrNull { it.id == id }?.displayedInstant
             val dawn = at(com.example.domain.zmanim.ZmanId.DAWN)
             val noon = at(com.example.domain.zmanim.ZmanId.NOON)
             val sunset = at(com.example.domain.zmanim.ZmanId.SUNSET)
-            fun hhmm(i: java.time.Instant) = i.atZone(zone).format(fmt)
             return if (dawn != null && noon != null && sunset != null) when {
-                now < dawn -> MAARIV to "עד עלות השחר ${hhmm(dawn)}"
-                now < noon -> SHACHARIT to "עד חצות היום ${hhmm(noon)}"
-                now < sunset -> MINCHA to "עד השקיעה ${hhmm(sunset)}"
-                else -> MAARIV to "מהשקיעה ${hhmm(sunset)}"
+                now < dawn -> MAARIV
+                now < noon -> SHACHARIT
+                now < sunset -> MINCHA
+                else -> MAARIV
             } else when (local.hour) {
-                in 4..11 -> SHACHARIT to "תפילת הבוקר"
-                in 12..16 -> MINCHA to "תפילת אחר הצהריים"
-                else -> MAARIV to "תפילת הערב"
+                in 4..11 -> SHACHARIT
+                in 12..16 -> MINCHA
+                else -> MAARIV
             }
         }
     }

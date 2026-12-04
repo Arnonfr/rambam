@@ -111,9 +111,9 @@ fun HomeScreen(
                     onSelectDate = onSelectDate,
                     onStepDate = onStepDate,
                     onToggleDrawer = onToggleDateDrawer,
-                    dateContext = zmanimDateContext,
+                    dateContext = zmanimDateContext.takeIf { uiState.selectedTab == HomeTab.STUDY },
                     showCivilDate = showCivilDate,
-                    times = zmanimHeader
+                    times = { if (uiState.selectedTab == HomeTab.STUDY) zmanimHeader() }
                 )
 
                 // 3. Main Content

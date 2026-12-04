@@ -89,7 +89,9 @@ class HomeResumeActionsTest {
             }
         }
         compose.onNodeWithText("התפילה הבאה").assertExists()
-        compose.onNodeWithText("התפילות אחריה").assertExists()
+        compose.onNodeWithText("כל התפילות").assertExists()
+        compose.onNodeWithTag("home_next_prayer").assertExists()
+        compose.onNodeWithTag("home_prayer_${SiddurService.MAARIV.id}").assertExists()
         compose.onNodeWithText("שחרית").assertDoesNotExist()
         compose.onAllNodesWithTag("home_prayer_${SiddurService.SHACHARIT.id}").assertCountEquals(1)
         compose.onNodeWithTag("home_prayer_$CHANUKAH_LIGHTING_ID").performClick()

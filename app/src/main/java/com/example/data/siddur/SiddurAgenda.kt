@@ -10,7 +10,7 @@ import java.time.LocalDate
 
 const val CHANUKAH_LIGHTING_ID = "chanukah_candles"
 
-data class SiddurAgendaEntry(val id: String, val title: String, val detail: String? = null)
+data class SiddurAgendaEntry(val id: String, val title: String)
 
 fun siddurAgenda(date: LocalDate, now: Instant, zmanim: ZmanimDay?): List<SiddurAgendaEntry> {
     val day = zmanim?.takeIf { it.date == date }
@@ -23,17 +23,13 @@ fun siddurAgenda(date: LocalDate, now: Instant, zmanim: ZmanimDay?): List<Siddur
     val lightingTonight = PrayerDayRules.of(date.plusDays(1), inIsrael).chanukah
     fun time(id: ZmanId) = day?.times?.firstOrNull { it.id == id }
     val active = if (isToday) SiddurService.upcoming(now, day) else null
-    val beforeMorning = active?.first == SiddurService.MAARIV && now.atZone(zone).hour < 12
+    val beforeMorning = active == SiddurService.MAARIV && now.atZone(zone).hour < 12
     val activeMaariv = active?.takeIf { beforeMorning && weekdayServices }
-        ?.let { SiddurAgendaEntry(it.first.id, it.first.title, it.second) }
+        ?.let { SiddurAgendaEntry(it.id, it.title) }
     val fridayCutoff = day?.candleLighting?.takeUnless { it.afterNightfall }?.result?.rawInstant
         ?: time(ZmanId.SUNSET)?.rawInstant
     val candlesStillUpcoming = lightingTonight && (!friday || !isToday || fridayCutoff == null || now < fridayCutoff)
-    val candles = SiddurAgendaEntry(CHANUKAH_LIGHTING_ID, "הדלקת נרות חנוכה", when {
-        friday -> "לפני נרות שבת"
-        saturday -> "במוצאי שבת"
-        else -> "אחרי השקיעה"
-    })
+    val candles = SiddurAgendaEntry(CHANUKAH_LIGHTING_ID, "הדלקת נרות חנוכה")
     val lightingMoment = when {
         friday -> time(ZmanId.PLAG)?.rawInstant
         saturday -> time(ZmanId.NIGHT)?.rawInstant
@@ -47,20 +43,16 @@ fun siddurAgenda(date: LocalDate, now: Instant, zmanim: ZmanimDay?): List<Siddur
         if (activeMaariv != null) add(activeMaariv)
         for (service in SiddurService.entries) {
             val available = when (service) {
-                SiddurService.SHACHARIT -> weekdayServices && active?.first != SiddurService.MINCHA &&
-                    (active?.first != SiddurService.MAARIV || beforeMorning)
+                SiddurService.SHACHARIT -> weekdayServices && active != SiddurService.MINCHA &&
+                    (active != SiddurService.MAARIV || beforeMorning)
                 SiddurService.MINCHA -> weekdayServices &&
-                    (active?.first != SiddurService.MAARIV || beforeMorning) &&
+                    (active != SiddurService.MAARIV || beforeMorning) &&
                     (!friday || !isToday || fridayCutoff == null || now < fridayCutoff)
                 SiddurService.MAARIV -> activeMaariv == null && ((weekdayServices && !friday) || saturday)
             }
             if (service == SiddurService.MAARIV && !saturday && candlesStillUpcoming && !highlightLighting &&
-                (!isToday || active?.first != SiddurService.MAARIV)) add(candles)
-            if (available) add(SiddurAgendaEntry(service.id, service.title, when {
-                saturday -> "במוצאי שבת"
-                active?.first == service -> active.second
-                else -> null
-            }))
+                (!isToday || active != SiddurService.MAARIV)) add(candles)
+            if (available) add(SiddurAgendaEntry(service.id, service.title))
         }
         if (candlesStillUpcoming && none { it.id == CHANUKAH_LIGHTING_ID }) add(candles)
     }
