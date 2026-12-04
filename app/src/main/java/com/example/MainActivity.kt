@@ -582,7 +582,11 @@ class MainActivity : ComponentActivity() {
                                     viewModel.openMitzvahReader(true)
                                 },
                                 onOpenHayomYom = { viewModel.openHayomYomReader(true) },
-                                prayerSections = prayers?.sections.orEmpty(),
+                                prayerAgenda = if (uiState.selectedTab == com.example.ui.HomeTab.PRAYERS)
+                                    com.example.data.prayers.PrayerAgendaPlanner.plan(
+                                        prayerServices, zmanimDisplayDate, zmanimDay, zmanimNow
+                                    )
+                                else com.example.data.prayers.PrayerAgenda(null, emptyList()),
                                 onOpenPrayer = { prayerId = it }
                             )
                         }

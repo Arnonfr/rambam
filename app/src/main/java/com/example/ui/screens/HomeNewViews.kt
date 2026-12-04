@@ -61,7 +61,8 @@ import com.example.ui.HomeTab
 import com.example.ui.util.HebrewDateHelper
 import com.example.ui.util.HebrewNumberFormatter
 import com.example.domain.mitzvot.MitzvahAssignmentType
-import com.example.data.prayers.PrayerSection
+import com.example.data.prayers.PrayerAgenda
+import com.example.data.prayers.PrayerAgendaEntry
 import java.time.LocalDate
 import com.example.ui.components.StudyLineIcon
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +85,7 @@ fun MainContentList(
     onOpenMitzvah: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHayomYom: () -> Unit = {},
-    prayerSections: List<PrayerSection> = emptyList(),
+    prayerAgenda: PrayerAgenda = PrayerAgenda(null, emptyList()),
     onOpenPrayer: (String) -> Unit = {},
     onGetRambamLesson: (String) -> DailyLessonResult? = { uiState.dailyLesson },
     onOpenRambamTrack: (String) -> Unit = { onOpenDailyLesson() },
@@ -93,7 +94,11 @@ fun MainContentList(
 ) {
     val servicePlayback by com.example.data.prayers.audio.StudyPlaybackStatus.state.collectAsState()
     val activePlayback = playback ?: servicePlayback
-    if (uiState.selectedTab in setOf(HomeTab.PODCASTS, HomeTab.PRAYERS)) {
+    if (uiState.selectedTab == HomeTab.PRAYERS) {
+        PrayerAgendaList(prayerAgenda, onOpenPrayer, modifier)
+        return
+    }
+    if (uiState.selectedTab == HomeTab.PODCASTS) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("בבניה", fontSize = 22.sp, color = Color.Black)
         }
@@ -356,25 +361,64 @@ fun MainContentList(
                 val completions = uiState.savedCompletions.filter { it.track == card.track }
                 if (completions.isNotEmpty()) SavedCompletionsStrip(card.color, completions, onOpenCompletion, onRemoveCompletion)
             }
-        } else if (uiState.selectedTab == HomeTab.PODCASTS) {
-            item { PodcastPanel() }
-        } else {
-            item {
-                Text("נוסח האר״י · סידור תורה אור", fontSize = 16.sp, color = Color.Black,
-                    modifier = Modifier.padding(20.dp))
-                Text("מהדורת בדיקה — חלק מהתמלולים חלקיים. טרם הוגה מול תהלת השם.",
-                    fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            }
-            items(com.example.data.prayers.PrayerServices.group(prayerSections), key = { it.id }) { section ->
-                ListItem(
-                    headlineContent = { Text(section.title, fontWeight = FontWeight.Bold) },
-                    supportingContent = { Text(section.sections.joinToString(" · ") { it.title }, maxLines = 2) },
-                    colors = ListItemDefaults.colors(containerColor = Color(0xFFB3E9F2)),
-                    modifier = Modifier.clickable { onOpenPrayer(section.id) }.padding(bottom = 2.dp)
-                )
-            }
         }
     }
+}
+
+@Composable
+private fun PrayerAgendaList(agenda: PrayerAgenda, onOpen: (String) -> Unit, modifier: Modifier) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth().background(Color.White),
+        contentPadding = PaddingValues(bottom = 80.dp)
+    ) {
+        agenda.next?.let { next ->
+            item("next_prayer_header") { PrayerAgendaHeader("התפילה הבאה") }
+            item(next.service.id) { PrayerStrip(next, featured = true) { onOpen(next.service.id) } }
+        }
+        if (agenda.following.isNotEmpty()) {
+            item("following_prayers_header") {
+                PrayerAgendaHeader(if (agenda.next == null) "תפילות" else "התפילות אחריה")
+            }
+            items(agenda.following, key = { it.service.id }) { entry ->
+                PrayerStrip(entry, featured = false) { onOpen(entry.service.id) }
+            }
+        } else if (agenda.next == null) {
+            item("no_prayers") { PrayerAgendaHeader("אין תפילות זמינות") }
+        }
+    }
+}
+
+@Composable
+private fun PrayerAgendaHeader(title: String) {
+    Text(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+        fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF575757))
+}
+
+@Composable
+private fun PrayerStrip(entry: PrayerAgendaEntry, featured: Boolean, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = if (featured) 112.dp else 76.dp)
+            .background(if (featured) Color(0xFF9FDEEF) else Color(0xFFEAF7FA))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .testTag("home_prayer_${entry.service.id}")
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Color.Black,
+            modifier = Modifier.size(36.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.service.title, fontSize = if (featured) 25.sp else 20.sp,
+                fontWeight = FontWeight.Bold, color = Color.Black)
+            entry.timeLabel?.let { label ->
+                Text(label, fontSize = 14.sp, color = Color.Black.copy(alpha = .82f))
+            }
+        }
+        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = null, tint = Color.Black,
+            modifier = Modifier.size(20.dp))
+    }
+    HorizontalDivider(color = Color.White)
 }
 
 internal fun homeStudyBackground(visibleStudies: Set<String>): Color = when {

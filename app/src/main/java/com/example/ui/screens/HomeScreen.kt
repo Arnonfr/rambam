@@ -85,7 +85,7 @@ fun HomeScreen(
     onOpenTanya: () -> Unit = {},
     onOpenHayomYom: () -> Unit = {},
     onOpenMitzvah: () -> Unit = {},
-    prayerSections: List<com.example.data.prayers.PrayerSection> = emptyList(),
+    prayerAgenda: com.example.data.prayers.PrayerAgenda = com.example.data.prayers.PrayerAgenda(null, emptyList()),
     onOpenPrayer: (String) -> Unit = {},
     onGetRambamLesson: (String) -> DailyLessonResult? = { uiState.dailyLesson },
     onOpenRambamTrack: (String) -> Unit = { onOpenDailyLesson() }
@@ -133,7 +133,7 @@ fun HomeScreen(
                     onOpenHayomYom = onOpenHayomYom,
                     onOpenMitzvah = onOpenMitzvah,
                     onOpenSettings = onOpenSettings,
-                    prayerSections = prayerSections,
+                    prayerAgenda = prayerAgenda,
                     onOpenPrayer = onOpenPrayer,
                     onGetRambamLesson = onGetRambamLesson,
                     onOpenRambamTrack = onOpenRambamTrack,
