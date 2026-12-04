@@ -6,6 +6,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.data.local.UserPreferences
+import com.example.data.prayers.PrayerSection
+import com.example.data.prayers.PrayerService
+import com.example.data.siddur.CHANUKAH_LIGHTING_ID
+import com.example.data.siddur.SiddurService
+import com.example.data.siddur.siddurAgenda
+import com.example.domain.zmanim.CandleLightingEvent
+import com.example.domain.zmanim.ZmanId
+import com.example.domain.zmanim.ZmanResult
+import com.example.domain.zmanim.ZmanimDay
+import com.example.domain.zmanim.ZmanimPreferences
+import com.example.ui.siddur.SiddurPrayerList
 import com.example.ui.DailyRambamUiState
 import com.example.ui.screens.MainContentList
 import com.example.ui.theme.DailyRambamTheme
@@ -17,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,6 +57,43 @@ class HomeResumeActionsTest {
                 }
             }
         }
+    }
+
+    @Test fun fridayChanukahLightingLeadsOnePrayerListWithNoDuplicateShacharit() {
+        val date = LocalDate.of(2026, 12, 4)
+        val zone = ZoneId.of("Asia/Jerusalem")
+        fun at(hour: Int) = date.atTime(hour, 0).atZone(zone).toInstant()
+        val times = ZmanimDay(
+            date, ZmanimPreferences.defaultLocation,
+            listOf(ZmanResult(ZmanId.DAWN, at(5)), ZmanResult(ZmanId.NOON, at(12)),
+                ZmanResult(ZmanId.PLAG, at(15)), ZmanResult(ZmanId.SUNSET, at(17))),
+            CandleLightingEvent(ZmanResult(ZmanId.CANDLES, at(16)), "כניסת שבת", false, 18)
+        )
+        val morning = siddurAgenda(date, at(10), times)
+        assertEquals(listOf(SiddurService.SHACHARIT.id, SiddurService.MINCHA.id, CHANUKAH_LIGHTING_ID),
+            morning.map { it.id })
+        val afternoon = siddurAgenda(date, at(15), times)
+        assertEquals(listOf(CHANUKAH_LIGHTING_ID, SiddurService.MINCHA.id), afternoon.map { it.id })
+        assertEquals(emptyList<String>(), siddurAgenda(date, at(16), times).map { it.id })
+
+        val ordinaryDate = date.minusWeeks(1)
+        assertEquals(listOf(SiddurService.SHACHARIT.id, SiddurService.MINCHA.id),
+            siddurAgenda(ordinaryDate, at(10), null).map { it.id })
+
+        var destination: String? = null
+        val legacy = PrayerSection("morning", "מודה אני", "", listOf("מודה אני"))
+        compose.setContent {
+            DailyRambamTheme {
+                SiddurPrayerList(morning, listOf(PrayerService("shacharit", "שחרית", listOf(legacy))),
+                    onOpen = { destination = it })
+            }
+        }
+        compose.onNodeWithText("התפילה הבאה").assertExists()
+        compose.onNodeWithText("התפילות אחריה").assertExists()
+        compose.onNodeWithText("שחרית").assertDoesNotExist()
+        compose.onAllNodesWithTag("home_prayer_${SiddurService.SHACHARIT.id}").assertCountEquals(1)
+        compose.onNodeWithTag("home_prayer_$CHANUKAH_LIGHTING_ID").performClick()
+        assertEquals(CHANUKAH_LIGHTING_ID, destination)
     }
 
     @Test fun `personal chapters appear alongside daily only after adding an entry`() {
