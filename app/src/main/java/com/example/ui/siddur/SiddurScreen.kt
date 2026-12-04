@@ -191,10 +191,22 @@ fun SiddurScreen(
             Column(Modifier.fillMaxSize()) {
                 CompactReaderHeader(service.title, sectionTitle, Color(0xFF73D4ED), progress, preferences.readerTheme)
                 if (mode == "book" && turn == "swipe") {
-                    HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { pages[it].number }) { index ->
-                        Column(Modifier.fillMaxSize().verticalScroll(swipeScroll(index))
-                            .padding(start = 10.dp, end = 10.dp, bottom = 112.dp)) {
-                            SiddurPageView(pages[index], pageLayouts)
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val viewportHeight = constraints.maxHeight
+                        val density = LocalDensity.current
+                        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { pages[it].number }) { index ->
+                            val page = pages[index]
+                            val footer = remember(page, pageLayouts, pageWidth, viewportHeight, density, sections) {
+                                val layout = pageLayouts.layout(page, pageWidth)
+                                val lastAnchor = sections.asSequence().filter { it.page == page.number }
+                                    .mapNotNull { layout.anchors[it.anchor] }.maxOrNull() ?: 0
+                                // Keep a section near the foot of a short page reachable at the top.
+                                with(density) { maxOf(112.dp, (viewportHeight - layout.height + lastAnchor).toDp()) }
+                            }
+                            Column(Modifier.fillMaxSize().verticalScroll(swipeScroll(index))
+                                .padding(start = 10.dp, end = 10.dp, bottom = footer)) {
+                                SiddurPageView(page, pageLayouts)
+                            }
                         }
                     }
                 } else if (mode == "book") {
