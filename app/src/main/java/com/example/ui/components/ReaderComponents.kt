@@ -272,7 +272,8 @@ fun FloatingReaderBar(
     modifier: Modifier = Modifier,
     prayerNavigation: Boolean = false,
     onOpenPrayerSections: (() -> Unit)? = null,
-    studyDate: String = ""
+    studyDate: String = "",
+    onReturnToPrayerSection: (() -> Unit)? = null,
 ) {
     val dark = readerTheme in setOf("dark", "oled")
     val foreground = if (dark) Color.White else Color.Black
@@ -300,9 +301,11 @@ fun FloatingReaderBar(
                 }
                 Surface(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                        .clickable(enabled = !prayerNavigation || onOpenPrayerSections != null,
-                            onClick = if (prayerNavigation) ({ onOpenPrayerSections?.invoke(); Unit }) else onOpenDatePicker)
-                        .testTag("reader_bottom_date_picker_button"),
+                        .clickable(enabled = !prayerNavigation || onReturnToPrayerSection != null || onOpenPrayerSections != null,
+                            onClick = if (prayerNavigation) {
+                                onReturnToPrayerSection ?: onOpenPrayerSections ?: {}
+                            } else onOpenDatePicker)
+                        .testTag(if (onReturnToPrayerSection != null) "siddur_resume_section" else "reader_bottom_date_picker_button"),
                     color = if (dark) Color(0xFF2C3038) else Color(0xFFF3F4F5),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -319,8 +322,14 @@ fun FloatingReaderBar(
                             fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             color = foreground, maxLines = 1, modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center)
-                        if (!prayerNavigation || onOpenPrayerSections != null) Icon(Icons.Default.ArrowDropDown, null,
+                        if (!prayerNavigation || (onOpenPrayerSections != null && onReturnToPrayerSection == null)) Icon(Icons.Default.ArrowDropDown, null,
                             tint = foreground, modifier = Modifier.size(15.dp))
+                    }
+                }
+                if (onReturnToPrayerSection != null && onOpenPrayerSections != null) {
+                    TextButton(onClick = onOpenPrayerSections, modifier = Modifier.testTag("siddur_open_sections")) {
+                        Text("קטעים", color = foreground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = foreground, modifier = Modifier.size(15.dp))
                     }
                 }
                 if (onNextDay != null) {

@@ -56,22 +56,12 @@ data class SiddurBook(val referenceWidth: Float, val edition: String, val pages:
 
 /**
  * A weekday service = a page range, optionally cut at section anchors in the continuous-reading mode.
- * [parts] groups the section headings for the table of contents: (part title, first heading of the part).
  */
 enum class SiddurService(val id: String, val title: String, val firstPage: Int, val lastPage: Int,
-                         val startAnchor: String? = null, val endAnchor: String? = null,
-                         val parts: List<Pair<String, String>> = emptyList()) {
-    SHACHARIT("siddur_shacharit", "שחרית לחול", 6, 86, parts = listOf(
-        "השכמת הבוקר" to "מודה אני", "ברכות השחר" to "ברכות השחר", "ציצית ותפילין" to "ברכת ציצית",
-        "תפלת השחר" to "תפלת השחר", "קרבנות" to "אתה הוא יי האלהים", "הודו ופסוקי דזמרה" to "הודו",
-        "קריאת שמע וברכותיה" to "ברכו", "שמונה עשרה" to "תפילת העמידה", "תחנון" to "וידוי",
-        "קריאת התורה" to "סדר קריאת התורה לחול", "אשרי ובא לציון" to "אשרי", "שיר של יום" to "שיר של יום",
-        "סיום התפילה" to "אין כאלהינו", "אחרי התפילה" to "שש זכירות")),
-    MINCHA("siddur_mincha", "מנחה לחול", 96, 106, endAnchor = "maariv-weeknights", parts = listOf(
-        "אשרי" to "מנחה: אשרי", "שמונה עשרה" to "שמונה עשרה", "תחנון" to "תחנון", "סיום התפילה" to "עלינו")),
-    MAARIV("siddur_maariv", "ערבית לחול", 106, 118, startAnchor = "maariv-weeknights", parts = listOf(
-        "פתיחה" to "תפלת ערבית לחול", "קריאת שמע וברכותיה" to "ברכו", "שמונה עשרה" to "שמונה עשרה",
-        "למוצאי שבת" to "ויהי נעם", "סיום התפילה" to "עלינו"));
+                         val startAnchor: String? = null, val endAnchor: String? = null) {
+    SHACHARIT("siddur_shacharit", "שחרית לחול", 6, 86),
+    MINCHA("siddur_mincha", "מנחה לחול", 96, 106, endAnchor = "maariv-weeknights"),
+    MAARIV("siddur_maariv", "ערבית לחול", 106, 118, startAnchor = "maariv-weeknights");
 
     companion object {
         fun byId(id: String?) = entries.firstOrNull { it.id == id }

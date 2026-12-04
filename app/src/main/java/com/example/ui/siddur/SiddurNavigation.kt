@@ -1,0 +1,58 @@
+package com.example.ui.siddur
+
+import com.example.data.siddur.SiddurFlowBlock
+import com.example.data.siddur.SiddurService
+
+internal data class SiddurSection(
+    val title: String,
+    val anchor: String,
+    val page: Int,
+    val flowIndex: Int,
+)
+
+internal fun siddurSections(
+    service: SiddurService,
+    blocks: List<Pair<Int, SiddurFlowBlock>>,
+): Pair<List<Pair<Int, SiddurFlowBlock>>, List<SiddurSection>> {
+    val titles = when (service) {
+        SiddurService.SHACHARIT -> mapOf(
+            "morning-blessings" to "ברכות השחר",
+            "hodu" to "הודו",
+            "baruch-sheamar" to "פסוקי דזמרה",
+            "shema-yisrael" to "קריאת שמע",
+            "weekday-amidah" to "עמידה",
+            "viduy-shacharit" to "תחנון",
+            "aleinu-shacharit" to "עלינו לשבח",
+        )
+        SiddurService.MINCHA -> mapOf(
+            "minchah-ashrei" to "אשרי",
+            "minchah-amidah" to "עמידה",
+            "tachanun-minchah" to "תחנון",
+        )
+        SiddurService.MAARIV -> mapOf(
+            "maariv-weeknights" to "והוא רחום",
+            "barchu-maariv" to "ברכו",
+            "shema-maariv" to "קריאת שמע",
+            "amidah-maariv" to "עמידה",
+            "aleinu-maariv" to "עלינו לשבח",
+        )
+    }
+    val text = mutableListOf<Pair<Int, SiddurFlowBlock>>()
+    val sections = mutableListOf<SiddurSection>()
+    for ((page, block) in blocks) {
+        if (block.kind != "heading") {
+            text += page to block
+            continue
+        }
+        val title = titles[block.anchor] ?: continue
+        sections += SiddurSection(title, block.anchor, page, text.size)
+    }
+    return text to sections.filter { it.flowIndex in text.indices }
+}
+
+internal val SiddurService.defaultSectionAnchor: String
+    get() = when (this) {
+        SiddurService.SHACHARIT -> "hodu"
+        SiddurService.MINCHA -> "minchah-ashrei"
+        SiddurService.MAARIV -> "maariv-weeknights"
+    }

@@ -14,12 +14,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.Font
@@ -44,6 +42,7 @@ import com.example.ui.components.FloatingReaderBar
 import com.example.ui.components.ReaderTypographySheet
 import com.example.ui.components.readerSwitchColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,35 +62,7 @@ fun serviceFlow(book: SiddurBook, service: SiddurService): List<Pair<Int, Siddur
 
 private fun Context.siddurPrefs() = getSharedPreferences("siddur_reader", Context.MODE_PRIVATE)
 
-/** A section heading of the service: its title, printed page and position in the continuous text. */
-data class SiddurHeading(val title: String, val page: Int, val flowIndex: Int)
-data class SiddurPart(val title: String, val headings: List<SiddurHeading>)
-
-/** Continuous text without the inserted section headings (they live in the table of contents only). */
-fun readingFlow(flow: List<Pair<Int, SiddurFlowBlock>>): Pair<List<Pair<Int, SiddurFlowBlock>>, List<SiddurHeading>> {
-    val text = mutableListOf<Pair<Int, SiddurFlowBlock>>(); val headings = mutableListOf<SiddurHeading>()
-    for ((page, block) in flow) {
-        if (block.kind == "heading") { if (block.text.isNotBlank()) headings += SiddurHeading(block.text, page, text.size) }
-        else text += page to block
-    }
-    return text to headings.map { it.copy(flowIndex = it.flowIndex.coerceAtMost((text.size - 1).coerceAtLeast(0))) }
-}
-
-/** Groups headings under the service's main parts; a part starts at the first matching heading after the previous part. */
-fun siddurParts(service: SiddurService, headings: List<SiddurHeading>): List<SiddurPart> {
-    if (service.parts.isEmpty()) return listOf(SiddurPart(service.title, headings))
-    val starts = mutableListOf<Pair<Int, String>>(); var from = 0
-    for ((title, first) in service.parts) {
-        val i = (from until headings.size).firstOrNull { headings[it].title == first } ?: continue
-        starts += i to title; from = i + 1
-    }
-    if (starts.isEmpty()) return listOf(SiddurPart(service.title, headings))
-    return starts.mapIndexed { k, (i, title) ->
-        val begin = if (k == 0) 0 else i
-        val stop = starts.getOrNull(k + 1)?.first ?: headings.size
-        SiddurPart(title, headings.subList(begin, stop))
-    }
-}
+private data class ReadingPosition(val index: Int, val offset: Int = 0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,7 +89,7 @@ fun SiddurScreen(
     val colors = remember(preferences.readerTheme) { siddurPaper(preferences.readerTheme) }
     val dark = preferences.readerTheme in setOf("dark", "oled")
     val accent = if (dark) Color(0xFF8FD3DD) else Color(ACCENT)
-    val prefs = remember { context.siddurPrefs() }
+    val prefs = remember(context) { context.siddurPrefs() }
     // Page form (default) or continuous text; pages scroll continuously (default) or turn sideways.
     var mode by remember { mutableStateOf(prefs.getString("mode", "book") ?: "book") }
     var turn by remember { mutableStateOf(prefs.getString("turn", "scroll") ?: "scroll") }
@@ -126,48 +97,103 @@ fun SiddurScreen(
     var typography by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(Modifier.fillMaxSize().background(colors.paper).testTag("siddur_screen")) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(colors.paper).testTag("siddur_screen")) {
             val loaded = book
             if (loaded == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = accent) }
-                return@Box
+                return@BoxWithConstraints
             }
             val pages = remember(loaded, service) { loaded.pages.filter { it.number in service.firstPage..service.lastPage } }
             val pageLayouts = rememberSiddurPageLayouts(loaded.referenceWidth, SiddurFontFamily, colors)
-            val (flow, headings) = remember(loaded, service) { readingFlow(serviceFlow(loaded, service)) }
-            val parts = remember(headings) { siddurParts(service, headings) }
-            fun saved(key: String, size: Int) = prefs.getInt("${key}_${service.id}", 0).coerceIn(0, (size - 1).coerceAtLeast(0))
-            val pager = rememberPagerState(initialPage = saved("page", pages.size)) { pages.size }
-            val pageList = rememberLazyListState(initialFirstVisibleItemIndex = saved("page", pages.size))
-            val list = rememberLazyListState(initialFirstVisibleItemIndex = saved("flow", flow.size))
-            val scope = rememberCoroutineScope()
-            val pageIndex = if (turn == "swipe") pager.currentPage else pageList.firstVisibleItemIndex
-            LaunchedEffect(pageIndex) { prefs.edit().putInt("page_${service.id}", pageIndex).apply() }
-            LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collectLatest { prefs.edit().putInt("flow_${service.id}", it).apply() } }
-            val currentHeading = if (mode == "book") {
-                val number = pages.getOrNull(pageIndex)?.number ?: 0
-                headings.indexOfFirst { it.page == number }.takeIf { it >= 0 } ?: headings.indexOfLast { it.page < number }
-            } else headings.indexOfLast { it.flowIndex <= list.firstVisibleItemIndex }
-            val sectionTitle = headings.getOrNull(currentHeading)?.title ?: service.title
-            val progress = if (mode == "book") (pageIndex + 1f) / pages.size.coerceAtLeast(1)
-                else (list.firstVisibleItemIndex + 1f) / flow.size.coerceAtLeast(1)
-            fun goToPage(index: Int) = scope.launch {
-                val i = index.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
-                if (turn == "swipe") pager.animateScrollToPage(i) else pageList.animateScrollToItem(i)
+            val (flow, sections) = remember(loaded, service) { siddurSections(service, serviceFlow(loaded, service)) }
+            val defaultSection = sections.firstOrNull { it.anchor == service.defaultSectionAnchor }
+            val pageWidth = with(LocalDensity.current) { constraints.maxWidth - 2 * 10.dp.roundToPx() }.toFloat()
+            fun bookPosition(section: SiddurSection): ReadingPosition {
+                val index = pages.indexOfFirst { it.number == section.page }
+                if (index < 0) return ReadingPosition(0)
+                return ReadingPosition(index, pageLayouts.layout(pages[index], pageWidth).anchors[section.anchor] ?: 0)
             }
-            fun goTo(h: SiddurHeading) = scope.launch {
-                if (mode == "book") {
-                    val i = pages.indexOfFirst { it.number == h.page }.coerceAtLeast(0)
-                    if (turn == "swipe") pager.scrollToPage(i) else pageList.scrollToItem(i)
-                } else list.scrollToItem(h.flowIndex)
+            fun saved(key: String, size: Int, fallback: ReadingPosition): ReadingPosition {
+                val indexKey = "${key}_${service.id}"
+                val offsetKey = "${key}_offset_${service.id}"
+                val index = prefs.getInt(indexKey, 0)
+                // Older versions recorded zero on opening either mode, even when it was never read.
+                return if (index in 0 until size && (index > 0 || prefs.contains(offsetKey))) {
+                    ReadingPosition(index, prefs.getInt(offsetKey, 0).coerceAtLeast(0))
+                } else fallback
+            }
+            val initialBook = remember(service, pageWidth) {
+                saved("page", pages.size, defaultSection?.let(::bookPosition) ?: ReadingPosition(0))
+            }
+            val initialFlow = remember(service) {
+                saved("flow", flow.size, ReadingPosition(defaultSection?.flowIndex ?: 0))
+            }
+            val pager = rememberPagerState(initialPage = initialBook.index) { pages.size }
+            val pageList = rememberLazyListState(initialBook.index, initialBook.offset)
+            val list = rememberLazyListState(initialFlow.index, initialFlow.offset)
+            val swipeOffsets = remember(service) { mutableMapOf<Int, ScrollState>() }
+            fun swipeScroll(index: Int) = swipeOffsets.getOrPut(index) {
+                ScrollState(if (index == initialBook.index) initialBook.offset else 0)
+            }
+            val scope = rememberCoroutineScope()
+            val inBook = mode == "book"
+            val sideways = turn == "swipe"
+            fun currentBookPosition() = if (sideways) {
+                ReadingPosition(pager.currentPage, swipeScroll(pager.currentPage).value)
+            } else ReadingPosition(pageList.firstVisibleItemIndex, pageList.firstVisibleItemScrollOffset)
+            fun currentPosition() = if (inBook) currentBookPosition()
+                else ReadingPosition(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+            fun save(position: ReadingPosition) {
+                val key = if (inBook) "page" else "flow"
+                prefs.edit().putInt("${key}_${service.id}", position.index)
+                    .putInt("${key}_offset_${service.id}", position.offset).apply()
+            }
+            LaunchedEffect(service, inBook, sideways) {
+                snapshotFlow { currentPosition() }.collectLatest { position ->
+                    delay(200)
+                    save(position)
+                }
+            }
+            DisposableEffect(service, inBook, sideways) { onDispose { save(currentPosition()) } }
+            val currentSection by remember(service, sections, pageWidth, pageLayouts, inBook, sideways) {
+                derivedStateOf {
+                    val position = currentPosition()
+                    val page = pages.getOrNull(position.index)?.number
+                    val anchors = if (inBook && page != null && sections.any { it.page == page })
+                        pageLayouts.layout(pages[position.index], pageWidth).anchors else emptyMap()
+                    sections.lastOrNull { section ->
+                        if (!inBook) section.flowIndex <= position.index
+                        else page != null && (section.page < page ||
+                            (section.page == page && (anchors[section.anchor] ?: 0) <= position.offset))
+                    } ?: sections.firstOrNull()
+                }
+            }
+            val sectionTitle = currentSection?.title ?: service.title
+            val progress by remember(service, inBook, sideways) {
+                derivedStateOf {
+                    val item = if (inBook && sideways) pager.currentPage
+                        else if (inBook) pageList.firstVisibleItemIndex else list.firstVisibleItemIndex
+                    (item + 1f) / (if (inBook) pages.size else flow.size).coerceAtLeast(1)
+                }
+            }
+            suspend fun moveBook(position: ReadingPosition, swipe: Boolean) {
+                if (swipe) {
+                    pager.scrollToPage(position.index)
+                    swipeScroll(position.index).scrollTo(position.offset)
+                } else pageList.scrollToItem(position.index, position.offset)
+            }
+            fun goTo(section: SiddurSection, book: Boolean = inBook) {
+                scope.launch {
+                    if (book) moveBook(bookPosition(section), sideways) else list.scrollToItem(section.flowIndex)
+                }
             }
 
             Column(Modifier.fillMaxSize()) {
                 CompactReaderHeader(service.title, sectionTitle, Color(0xFF73D4ED), progress, preferences.readerTheme)
                 if (mode == "book" && turn == "swipe") {
                     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { pages[it].number }) { index ->
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 112.dp)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(swipeScroll(index))
+                            .padding(start = 10.dp, end = 10.dp, bottom = 112.dp)) {
                             SiddurPageView(pages[index], pageLayouts)
                         }
                     }
@@ -190,20 +216,17 @@ fun SiddurScreen(
                     }
                 }
             }
-            val hasNext = if (mode == "book") pageIndex < pages.lastIndex else currentHeading < headings.lastIndex
-            val hasPrev = if (mode == "book") pageIndex > 0 else currentHeading > 0
             FloatingReaderBar("", sectionTitle, progress, onBack, {}, { typography = true }, preferences.readerTheme,
-                onNextDay = if (hasNext) ({
-                    if (mode == "book") goToPage(pageIndex + 1) else headings.getOrNull(currentHeading + 1)?.let { goTo(it) }; Unit
-                }) else null,
-                onPrevDay = if (hasPrev) ({
-                    if (mode == "book") goToPage(pageIndex - 1) else headings.getOrNull((currentHeading - 1).coerceAtLeast(0))?.let { goTo(it) }; Unit
-                }) else null,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), prayerNavigation = true,
-                onOpenPrayerSections = { contents = true })
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                prayerNavigation = true,
+                onReturnToPrayerSection = currentSection?.let { section -> { goTo(section) } },
+                onOpenPrayerSections = if (sections.size > 1) ({ contents = true }) else null)
 
-            if (contents) SiddurContentsSheet(service, parts, headings.getOrNull(currentHeading), colors, accent,
-                onDismiss = { contents = false }, onSelect = { contents = false; goTo(it) })
+            if (contents) SiddurContentsSheet(
+                sections.filterNot { it == currentSection }, colors,
+                onDismiss = { contents = false },
+                onSelect = { contents = false; goTo(it) },
+            )
             if (typography) ReaderTypographySheet(preferences = preferences, onDismiss = { typography = false },
                 onFontSizeChange = onFontSizeChange, onLineSpacingChange = onLineSpacingChange,
                 onFontFamilyChange = onFontFamilyChange, onNikudToggle = onNikudToggle, onThemeChange = onThemeChange,
@@ -215,7 +238,10 @@ fun SiddurScreen(
                             Text("שורות וגדלים לפי סידור תהלת ה׳", fontSize = 12.sp)
                         }
                         Switch(checked = mode == "book", onCheckedChange = { on ->
-                            mode = if (on) "book" else "flow"; prefs.edit().putString("mode", mode).apply()
+                            val section = currentSection
+                            mode = if (on) "book" else "flow"
+                            prefs.edit().putString("mode", mode).apply()
+                            section?.let { goTo(it, book = on) }
                         }, colors = readerSwitchColors())
                     }
                     if (mode == "book") {
@@ -228,9 +254,10 @@ fun SiddurScreen(
                                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
                                     .background(if (on) Color(0xFF99552D) else Color.Transparent)
                                     .clickable {
-                                        val keep = pageIndex
-                                        turn = key; prefs.edit().putString("turn", key).apply()
-                                        scope.launch { if (key == "swipe") pager.scrollToPage(keep) else pageList.scrollToItem(keep) }
+                                        val position = currentBookPosition()
+                                        turn = key
+                                        prefs.edit().putString("turn", key).apply()
+                                        scope.launch { moveBook(position, key == "swipe") }
                                     }.testTag("siddur_turn_$key"), contentAlignment = Alignment.Center) {
                                     Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                         color = if (on) Color.White else Color(0xFF3F2D20))
@@ -244,48 +271,27 @@ fun SiddurScreen(
     }
 }
 
-/** Table of contents of one prayer: its main parts and their sections, the current one marked. No page numbers. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SiddurContentsSheet(service: SiddurService, parts: List<SiddurPart>, current: SiddurHeading?,
-                                colors: SiddurPaper, accent: Color, onDismiss: () -> Unit, onSelect: (SiddurHeading) -> Unit) {
-    val rows = remember(parts) { parts.flatMap { p -> listOf<Any>(p) + p.headings } }
-    val start = remember(rows, current) {
-        val i = rows.indexOfFirst { it == current }
-        (rows.subList(0, i.coerceAtLeast(0)).indexOfLast { it is SiddurPart }).coerceAtLeast(0)
-    }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+private fun SiddurContentsSheet(
+    sections: List<SiddurSection>,
+    colors: SiddurPaper,
+    onDismiss: () -> Unit,
+    onSelect: (SiddurSection) -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.paper, contentColor = colors.ink) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 10.dp)) {
-                Text("תוכן התפילה", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent)
-                Text(service.title, fontSize = 30.sp, color = colors.ink)
-            }
-            HorizontalDivider(color = colors.edge)
-            LazyColumn(state = state, modifier = Modifier.fillMaxWidth().testTag("siddur_section_list"),
-                contentPadding = PaddingValues(bottom = 32.dp)) {
-                itemsIndexed(rows, key = { i, _ -> i }) { _, row ->
-                    when (row) {
-                        is SiddurPart -> Row(Modifier.fillMaxWidth().clickable { row.headings.firstOrNull()?.let(onSelect) }
-                            .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(row.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent, letterSpacing = .4.sp)
-                            Spacer(Modifier.width(10.dp))
-                            HorizontalDivider(Modifier.weight(1f), color = accent.copy(alpha = .25f))
-                        }
-                        is SiddurHeading -> {
-                            val on = row == current
-                            Row(Modifier.fillMaxWidth().clickable { onSelect(row) }
-                                .background(if (on) accent.copy(alpha = .10f) else Color.Transparent)
-                                .padding(start = 24.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.width(3.dp).height(26.dp).background(if (on) accent else Color.Transparent))
-                                Spacer(Modifier.width(14.dp))
-                                Text(row.title, fontSize = 21.sp, color = colors.ink,
-                                    modifier = Modifier.weight(1f).padding(vertical = 9.dp))
-                                if (on) Text("כאן", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
-                            }
-                        }
-                    }
+        Text("קטעי התפילה", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp))
+        LazyColumn(Modifier.fillMaxWidth().testTag("siddur_section_list"), contentPadding = PaddingValues(bottom = 16.dp)) {
+            itemsIndexed(sections, key = { _, section -> section.anchor }) { _, section ->
+                TextButton(
+                    onClick = { onSelect(section) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                        .testTag("siddur_section_${section.anchor}"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.ink),
+                ) {
+                    Text(section.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), fontSize = 16.sp)
                 }
             }
         }

@@ -42,7 +42,7 @@ internal sealed interface Op
 private class TextOp(val layout: TextLayoutResult, val x: Float, val y: Float, val color: Color) : Op
 private class LineOp(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val stroke: Float, val color: Color) : Op
 
-internal class Laid(val ops: List<Op>, val height: Float)
+internal class Laid(val ops: List<Op>, val height: Float, val anchors: Map<String, Int>)
 
 /**
  * Lays a printed page out like the reference HTML renderer: font size relative to a 330-unit text width,
@@ -177,6 +177,7 @@ private class PageComposer(
 
     fun page(page: SiddurPage): Laid {
         ops.clear(); lastBottomMargin = 0f
+        val anchors = mutableMapOf<String, Int>()
         val folioPx = 15f * unit
         var y = 0f
         val folio = listOf(page.number.toString() to "right", page.folioTitle to "center", page.folioLeaf to "left")
@@ -191,7 +192,10 @@ private class PageComposer(
         y += folioH + 8f * unit
         for (item in page.printed) {
             when (item) {
-                is SiddurBand -> y = band(item, y, 0f, width, width)
+                is SiddurBand -> {
+                    if (item.anchor.isNotBlank()) anchors[item.anchor] = y.toInt()
+                    y = band(item, y, 0f, width, width)
+                }
                 is SiddurRule -> {
                     val top = y + 2f * width / 100f
                     if (item.double) {
@@ -214,7 +218,7 @@ private class PageComposer(
             ops += TextOp(r, 14f * unit - r.multiParagraph.getLineLeft(0), y + 4f * unit, colors.ink)
             y += 4f * unit + r.size.height
         }
-        return Laid(ops.toList(), y)
+        return Laid(ops.toList(), y, anchors)
     }
 
     private fun ana(item: SiddurAna, top: Float): Float {
