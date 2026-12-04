@@ -5,9 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -60,18 +57,13 @@ private fun SiddurStrip(entry: SiddurAgendaEntry, featured: Boolean, hasAudio: B
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             Modifier.weight(1f).heightIn(min = 48.dp)
                 .clickable(role = Role.Button) { onOpen(entry.id) }
                 .testTag(if (featured) "home_next_prayer" else "home_prayer_${entry.id}"),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = Color.Black, modifier = Modifier.size(34.dp))
-            Column(Modifier.weight(1f)) {
-                Text(entry.title, fontSize = if (featured) 25.sp else 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            }
-            Icon(Icons.Default.KeyboardArrowLeft, contentDescription = null, tint = Color.Black)
+            Text(entry.title, fontSize = if (featured) 25.sp else 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
         }
         if (hasAudio && !featured && entry.id == SiddurService.SHACHARIT.id) {
             TextButton(onClick = { onOpen("shacharit") }, modifier = Modifier.testTag("home_shacharit_audio")) {

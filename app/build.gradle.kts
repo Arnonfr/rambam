@@ -17,7 +17,7 @@ android {
     applicationId = "com.aistudio.dailyrambam.kzjvw"
     minSdk = 24
     targetSdk = 36
-    versionCode = 161
+    versionCode = 162
     versionName = "2.0"
     buildConfigField("boolean", "PRAYER_AUDIO_ENABLED", "false")
 

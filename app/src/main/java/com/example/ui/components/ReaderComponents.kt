@@ -347,6 +347,7 @@ fun FloatingReaderBar(
 }
 
 val LocalLetterSpacingChange = androidx.compose.runtime.staticCompositionLocalOf<(Float) -> Unit> { {} }
+val LocalSharedReaderDisplayChange = androidx.compose.runtime.staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -403,6 +404,28 @@ fun ReaderTypographySheet(
                         .padding(bottom = 16.dp),
                     textAlign = TextAlign.Center
                 )
+
+                LocalSharedReaderDisplayChange.current?.let { onChange ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("הגדרות תצוגה אחידות לכל השיעורים", fontWeight = FontWeight.Medium)
+                            if (!preferences.sharedReaderDisplay) {
+                                Text("השינויים יחולו על השיעור הזה בלבד", fontSize = 12.sp, color = Color(0xFF806B58))
+                            }
+                        }
+                        Switch(
+                            checked = preferences.sharedReaderDisplay,
+                            onCheckedChange = onChange,
+                            colors = readerSwitchColors(),
+                            modifier = Modifier.testTag("reader_shared_display").semantics {
+                                contentDescription = "הגדרות תצוגה אחידות לכל השיעורים"
+                            },
+                        )
+                    }
+                }
 
                 extraControls()
 

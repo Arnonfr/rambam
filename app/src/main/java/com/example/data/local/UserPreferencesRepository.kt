@@ -14,6 +14,24 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "user_preferences")
 
+enum class ReaderDisplayStudy(val key: String) {
+    RAMBAM_ONE("rambam_one"), RAMBAM_THREE("rambam_three"), CHUMASH("chumash"),
+    SHNAYIM_MIKRA("shnayim_mikra"), TEHILLIM("tehillim"), TANYA("tanya"),
+    HAYOM_YOM("hayom_yom"), MITZVOT("mitzvot"), PRAYERS("prayers")
+}
+
+data class ReaderDisplayOverrides(
+    val fontSizeSp: Float? = null,
+    val letterSpacingEm: Float? = null,
+    val lineSpacingMultiplier: Float? = null,
+    val fontFamily: String? = null,
+    val showNikud: Boolean? = null,
+    val tehillimShowNikud: Boolean? = null,
+    val readerTheme: String? = null,
+    val keepScreenOn: Boolean? = null,
+    val torahTextMode: String? = null,
+)
+
 data class UserPreferences(
     val selectedTrack: String = "one", // "one" or "three"
     val dayBoundary: String = "midnight", // "midnight" or "sunset"
@@ -32,8 +50,26 @@ data class UserPreferences(
     val shnayimMikraScope: String = "day", // "day": today's aliya, "week": the whole parasha
     val completedAliyot: Set<String> = emptySet(),
     val tanyaBookView: Boolean = false,
-    val tanyaBookShowNikud: Boolean = false
-)
+    val tanyaBookShowNikud: Boolean = false,
+    val sharedReaderDisplay: Boolean = true,
+    val readerDisplayOverrides: Map<ReaderDisplayStudy, ReaderDisplayOverrides> = emptyMap(),
+) {
+    fun forReader(study: ReaderDisplayStudy?): UserPreferences {
+        if (sharedReaderDisplay || study == null) return this
+        val overrides = readerDisplayOverrides[study] ?: return this
+        return copy(
+            fontSizeSp = overrides.fontSizeSp ?: fontSizeSp,
+            letterSpacingEm = overrides.letterSpacingEm ?: letterSpacingEm,
+            lineSpacingMultiplier = overrides.lineSpacingMultiplier ?: lineSpacingMultiplier,
+            fontFamily = overrides.fontFamily ?: fontFamily,
+            showNikud = overrides.showNikud ?: showNikud,
+            tehillimShowNikud = overrides.tehillimShowNikud ?: tehillimShowNikud,
+            readerTheme = overrides.readerTheme ?: readerTheme,
+            keepScreenOn = overrides.keepScreenOn ?: keepScreenOn,
+            torahTextMode = overrides.torahTextMode ?: torahTextMode,
+        )
+    }
+}
 
 class UserPreferencesRepository(private val context: Context) {
 
@@ -59,6 +95,7 @@ class UserPreferencesRepository(private val context: Context) {
         val COMPLETED_ALIYOT = stringSetPreferencesKey("completed_aliyot")
         val TANYA_BOOK_VIEW = booleanPreferencesKey("tanya_book_view")
         val TANYA_BOOK_NIKUD = booleanPreferencesKey("tanya_book_nikud")
+        val SHARED_READER_DISPLAY = booleanPreferencesKey("shared_reader_display")
     }
 
     val userPreferencesFlow: Flow<UserPreferences> = context.dataStore.data
@@ -87,7 +124,21 @@ class UserPreferencesRepository(private val context: Context) {
                 shnayimMikraScope = preferences[PreferencesKeys.SHNAYIM_MIKRA_SCOPE] ?: "day",
                 completedAliyot = preferences[PreferencesKeys.COMPLETED_ALIYOT] ?: emptySet(),
                 tanyaBookView = preferences[PreferencesKeys.TANYA_BOOK_VIEW] ?: false,
-                tanyaBookShowNikud = preferences[PreferencesKeys.TANYA_BOOK_NIKUD] ?: false
+                tanyaBookShowNikud = preferences[PreferencesKeys.TANYA_BOOK_NIKUD] ?: false,
+                sharedReaderDisplay = preferences[PreferencesKeys.SHARED_READER_DISPLAY] ?: true,
+                readerDisplayOverrides = ReaderDisplayStudy.entries.associateWith { study ->
+                    ReaderDisplayOverrides(
+                        fontSizeSp = preferences[floatPreferencesKey(study.displayKey(PreferencesKeys.FONT_SIZE_SP))],
+                        letterSpacingEm = preferences[floatPreferencesKey(study.displayKey(PreferencesKeys.LETTER_SPACING))],
+                        lineSpacingMultiplier = preferences[floatPreferencesKey(study.displayKey(PreferencesKeys.LINE_SPACING))],
+                        fontFamily = preferences[stringPreferencesKey(study.displayKey(PreferencesKeys.FONT_FAMILY))],
+                        showNikud = preferences[booleanPreferencesKey(study.displayKey(PreferencesKeys.SHOW_NIKUD))],
+                        tehillimShowNikud = preferences[booleanPreferencesKey(study.displayKey(PreferencesKeys.TEHILLIM_SHOW_NIKUD))],
+                        readerTheme = preferences[stringPreferencesKey(study.displayKey(PreferencesKeys.READER_THEME))],
+                        keepScreenOn = preferences[booleanPreferencesKey(study.displayKey(PreferencesKeys.KEEP_SCREEN_ON))],
+                        torahTextMode = preferences[stringPreferencesKey(study.displayKey(PreferencesKeys.TORAH_TEXT_MODE))],
+                    )
+                },
             )
         }
 
@@ -111,41 +162,52 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[PreferencesKeys.SELECTED_CITY] = city }
     }
 
-    suspend fun updateFontSize(sizeSp: Float) {
-        context.dataStore.edit { it[PreferencesKeys.FONT_SIZE_SP] = sizeSp.coerceIn(16f, 32f) }
+    suspend fun updateSharedReaderDisplay(shared: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.SHARED_READER_DISPLAY] = shared }
     }
 
-    suspend fun updateLetterSpacing(value: Float) {
-        context.dataStore.edit { it[PreferencesKeys.LETTER_SPACING] = value.coerceIn(0f, .12f) }
+    private fun ReaderDisplayStudy.displayKey(key: Preferences.Key<*>) = "reader_display_${this.key}_${key.name}"
+
+    private suspend fun <T> updateDisplayPreference(
+        key: Preferences.Key<T>,
+        scopedKey: (String) -> Preferences.Key<T>,
+        value: T,
+        study: ReaderDisplayStudy?,
+    ) {
+        context.dataStore.edit { preferences ->
+            val useShared = preferences[PreferencesKeys.SHARED_READER_DISPLAY] ?: true
+            val target = if (study != null && !useShared) scopedKey(study.displayKey(key)) else key
+            preferences[target] = value
+        }
     }
 
-    suspend fun updateLineSpacing(multiplier: Float) {
-        context.dataStore.edit { it[PreferencesKeys.LINE_SPACING] = multiplier.coerceIn(1.3f, 2.2f) }
-    }
+    suspend fun updateFontSize(sizeSp: Float, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.FONT_SIZE_SP, ::floatPreferencesKey, sizeSp.coerceIn(16f, 32f), study)
 
-    suspend fun updateFontFamily(family: String) {
-        context.dataStore.edit { it[PreferencesKeys.FONT_FAMILY] = family }
-    }
+    suspend fun updateLetterSpacing(value: Float, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.LETTER_SPACING, ::floatPreferencesKey, value.coerceIn(0f, .12f), study)
 
-    suspend fun updateShowNikud(show: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.SHOW_NIKUD] = show }
-    }
+    suspend fun updateLineSpacing(multiplier: Float, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.LINE_SPACING, ::floatPreferencesKey, multiplier.coerceIn(1.3f, 2.2f), study)
 
-    suspend fun updateTehillimShowNikud(show: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.TEHILLIM_SHOW_NIKUD] = show }
-    }
+    suspend fun updateFontFamily(family: String, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.FONT_FAMILY, ::stringPreferencesKey, family, study)
 
-    suspend fun updateReaderTheme(theme: String) {
-        context.dataStore.edit { it[PreferencesKeys.READER_THEME] = theme }
-    }
+    suspend fun updateShowNikud(show: Boolean, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.SHOW_NIKUD, ::booleanPreferencesKey, show, study)
+
+    suspend fun updateTehillimShowNikud(show: Boolean, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.TEHILLIM_SHOW_NIKUD, ::booleanPreferencesKey, show, study)
+
+    suspend fun updateReaderTheme(theme: String, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.READER_THEME, ::stringPreferencesKey, theme, study)
 
     suspend fun setLastOpenedChapterId(chapterId: String) {
         context.dataStore.edit { it[PreferencesKeys.LAST_OPENED_CHAPTER_ID] = chapterId }
     }
 
-    suspend fun updateKeepScreenOn(keep: Boolean) {
-        context.dataStore.edit { it[PreferencesKeys.KEEP_SCREEN_ON] = keep }
-    }
+    suspend fun updateKeepScreenOn(keep: Boolean, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.KEEP_SCREEN_ON, ::booleanPreferencesKey, keep, study)
 
     suspend fun updateVisibleStudies(studies: Set<String>) {
         context.dataStore.edit { it[PreferencesKeys.VISIBLE_STUDIES] = studies }
@@ -167,9 +229,8 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[PreferencesKeys.SHNAYIM_MIKRA_SCOPE] = scope }
     }
 
-    suspend fun updateTorahTextMode(mode: String) {
-        context.dataStore.edit { it[PreferencesKeys.TORAH_TEXT_MODE] = mode }
-    }
+    suspend fun updateTorahTextMode(mode: String, study: ReaderDisplayStudy? = null) =
+        updateDisplayPreference(PreferencesKeys.TORAH_TEXT_MODE, ::stringPreferencesKey, mode, study)
 
     suspend fun toggleAliyaCompletion(parasha: String, aliyaIndex: Int) {
         val key = "$parasha-$aliyaIndex"

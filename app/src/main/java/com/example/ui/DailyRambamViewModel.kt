@@ -24,6 +24,7 @@ import com.example.data.local.ReadingStateManager
 import com.example.data.local.SavedReadingAnchor
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.local.ReaderDisplayStudy
 import com.example.data.repository.RambamRepository
 import com.example.data.chumash.ChumashRepository
 import com.example.data.tehillim.TehillimRepository
@@ -945,8 +946,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch { prefsRepository.updateShnayimMikraScope(scope) }
     }
 
-    fun setTorahTextMode(mode: String) {
-        viewModelScope.launch { prefsRepository.updateTorahTextMode(mode) }
+    fun setTorahTextMode(mode: String, study: ReaderDisplayStudy? = null) {
+        viewModelScope.launch { prefsRepository.updateTorahTextMode(mode, study) }
     }
 
     fun saveChumashPosition(verse: ChumashVerse, aliya: ChumashAliya) {
@@ -1558,19 +1559,19 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun setFontSize(sizeSp: Float) {
+    fun setFontSize(sizeSp: Float, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateFontSize(sizeSp)
+            prefsRepository.updateFontSize(sizeSp, study)
         }
     }
 
-    fun setLetterSpacing(value: Float) {
-        viewModelScope.launch { prefsRepository.updateLetterSpacing(value) }
+    fun setLetterSpacing(value: Float, study: ReaderDisplayStudy? = null) {
+        viewModelScope.launch { prefsRepository.updateLetterSpacing(value, study) }
     }
 
-    fun setLineSpacing(multiplier: Float) {
+    fun setLineSpacing(multiplier: Float, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateLineSpacing(multiplier)
+            prefsRepository.updateLineSpacing(multiplier, study)
         }
     }
 
@@ -1582,38 +1583,42 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch { prefsRepository.updateTanyaBookNikud(enabled) }
     }
 
-    fun setFontFamily(family: String) {
+    fun setFontFamily(family: String, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateFontFamily(family)
+            prefsRepository.updateFontFamily(family, study)
         }
     }
 
-    fun toggleShowNikud(show: Boolean) {
+    fun toggleShowNikud(show: Boolean, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateShowNikud(show)
+            prefsRepository.updateShowNikud(show, study)
         }
     }
 
-    fun setTehillimShowNikud(show: Boolean) {
+    fun setTehillimShowNikud(show: Boolean, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateTehillimShowNikud(show)
+            prefsRepository.updateTehillimShowNikud(show, study)
         }
     }
 
-    fun setReaderTheme(theme: String) {
+    fun setReaderTheme(theme: String, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateReaderTheme(theme)
+            prefsRepository.updateReaderTheme(theme, study)
         }
     }
 
-    fun setKeepScreenOn(keep: Boolean) {
+    fun setKeepScreenOn(keep: Boolean, study: ReaderDisplayStudy? = null) {
         viewModelScope.launch {
-            prefsRepository.updateKeepScreenOn(keep)
+            prefsRepository.updateKeepScreenOn(keep, study)
         }
     }
 
     fun setShowAttribution(show: Boolean) {
         _uiState.update { it.copy(showAttributionDialog = show) }
+    }
+
+    fun setSharedReaderDisplay(shared: Boolean) {
+        viewModelScope.launch { prefsRepository.updateSharedReaderDisplay(shared) }
     }
 
     fun setShowSettings(show: Boolean) {

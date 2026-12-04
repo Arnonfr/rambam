@@ -24,6 +24,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.example.data.local.ReaderDisplayStudy
 import com.example.data.prayers.PrayerBook
 import com.example.data.prayers.PrayerRepository
 import com.example.ui.screens.PrayerReaderScreen
@@ -133,9 +134,6 @@ class MainActivity : ComponentActivity() {
                     kotlinx.coroutines.delay(30_000)
                 }
             }
-            androidx.compose.runtime.CompositionLocalProvider(
-                com.example.ui.components.LocalLetterSpacingChange provides { value: Float -> viewModel.setLetterSpacing(value) }
-            ) {
             val snackbarHostState = remember { SnackbarHostState() }
             val lifecycleOwner = LocalLifecycleOwner.current
             var prayerId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -188,7 +186,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            DailyRambamTheme(readerTheme = uiState.preferences.readerTheme) {
+            val readerStudy = when {
+                personalOpen -> ReaderDisplayStudy.TEHILLIM
+                uiState.showSettingsDialog || uiState.activeCompletion != null ||
+                    (uiState.isLoading && uiState.allSections.isEmpty()) -> null
+                com.example.data.siddur.SiddurService.byId(prayerId) != null || prayer != null -> ReaderDisplayStudy.PRAYERS
+                uiState.isChumashReaderOpen -> ReaderDisplayStudy.CHUMASH
+                uiState.isShnayimMikraReaderOpen -> ReaderDisplayStudy.SHNAYIM_MIKRA
+                uiState.isTehillimReaderOpen -> ReaderDisplayStudy.TEHILLIM
+                uiState.isTanyaReaderOpen -> ReaderDisplayStudy.TANYA
+                uiState.isHayomYomReaderOpen -> ReaderDisplayStudy.HAYOM_YOM
+                uiState.isMitzvahReaderOpen && uiState.dailyMitzvahAssignment != null -> ReaderDisplayStudy.MITZVOT
+                uiState.activeChapter != null -> if ((uiState.dailyLesson?.track ?: uiState.preferences.selectedTrack) == "three")
+                    ReaderDisplayStudy.RAMBAM_THREE else ReaderDisplayStudy.RAMBAM_ONE
+                else -> null
+            }
+            val readerPreferences = uiState.preferences.forReader(readerStudy)
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.example.ui.components.LocalLetterSpacingChange provides { value: Float ->
+                    viewModel.setLetterSpacing(value, readerStudy)
+                },
+                com.example.ui.components.LocalSharedReaderDisplayChange provides
+                    if (readerStudy != null) viewModel::setSharedReaderDisplay else null,
+            ) {
+            DailyRambamTheme(readerTheme = readerPreferences.readerTheme) {
                 if (showZmanim) com.example.ui.components.ZmanimSheet(
                     date = zmanimDisplayDate,
                     fullDate = viewModel.getHebrewDateForDate(zmanimDisplayDate),
@@ -212,14 +233,14 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (personalOpen) {
                             com.example.ui.screens.PersonalTehillimScreen(
-                                state = personalState, date = personalDate, preferences = uiState.preferences,
+                                state = personalState, date = personalDate, preferences = readerPreferences,
                                 onBack = { personalOpen = false },
                                 onSave = personalViewModel::save, onDelete = personalViewModel::delete,
                                 onMove = personalViewModel::move,
                                 onComplete = { entry, done -> personalViewModel.complete(entry, personalDate, done) },
-                                onFontSizeChange = viewModel::setFontSize, onLineSpacingChange = viewModel::setLineSpacing,
-                                onFontFamilyChange = viewModel::setFontFamily, onNikudToggle = viewModel::setTehillimShowNikud,
-                                onThemeChange = viewModel::setReaderTheme, onKeepScreenOnChange = viewModel::setKeepScreenOn,
+                                onFontSizeChange = { viewModel.setFontSize(it, readerStudy) }, onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) }, onNikudToggle = { viewModel.setTehillimShowNikud(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) }, onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) },
                                 error = personalError, startWithManagement = personalManagement,
                                 onOpenDailyPsalms = if (personalManagement) null else {
                                     {
@@ -267,14 +288,14 @@ class MainActivity : ComponentActivity() {
                         } else if (com.example.data.siddur.SiddurService.byId(prayerId) != null) {
                             com.example.ui.siddur.SiddurScreen(
                                 service = com.example.data.siddur.SiddurService.byId(prayerId)!!,
-                                preferences = uiState.preferences,
+                                preferences = readerPreferences,
                                 onBack = { prayerId = null },
-                                onFontSizeChange = { viewModel.setFontSize(it) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onNikudToggle = { viewModel.toggleShowNikud(it) },
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) }
+                                onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) }
                             )
                         } else if (prayer != null) {
                             androidx.compose.runtime.key(prayer.id) {
@@ -283,16 +304,16 @@ class MainActivity : ComponentActivity() {
                                 PrayerReaderScreen(
                                     service = prayer,
                                     date = uiState.effectiveToday,
-                                    preferences = uiState.preferences,
+                                    preferences = readerPreferences,
                                     onBack = { prayerId = null },
                                     onNextPrayer = if (prayerIndex in 0 until prayerSections.lastIndex) ({ prayerId = prayerSections[prayerIndex + 1].id }) else null,
                                     onPrevPrayer = if (prayerIndex > 0) ({ prayerId = prayerSections[prayerIndex - 1].id }) else null,
-                                    onFontSizeChange = { viewModel.setFontSize(it) },
-                                    onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                    onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                    onNikudToggle = { viewModel.toggleShowNikud(it) },
-                                    onThemeChange = { viewModel.setReaderTheme(it) },
-                                    onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) }
+                                    onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
+                                    onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                    onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                    onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
+                                    onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                    onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) }
                                 )
                             }
                         } else if (uiState.isChumashReaderOpen) {
@@ -303,12 +324,12 @@ class MainActivity : ComponentActivity() {
                                 onSaveCompletion = { viewModel.saveStudyCompletion(it) },
                                 chumashLesson = uiState.dailyChumash,
                                 selectedAliyaIndex = uiState.selectedChumashAliyaIndex,
-                                preferences = uiState.preferences,
+                                preferences = readerPreferences,
                                 isLoading = uiState.isChumashLoading,
                                 onSelectAliya = { viewModel.selectChumashAliya(it) },
-                                onTorahTextModeChange = { viewModel.setTorahTextMode(it) },
-                                onNikudToggle = { viewModel.toggleShowNikud(it) },
-                                onChangeFontSize = { viewModel.setFontSize(it) },
+                                onTorahTextModeChange = { viewModel.setTorahTextMode(it, readerStudy) },
+                                onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
+                                onChangeFontSize = { viewModel.setFontSize(it, readerStudy) },
                                 onToggleAliyaCompletion = { parasha, aliyaIdx ->
                                     viewModel.toggleChumashAliyaCompleted(parasha, aliyaIdx)
                                 },
@@ -321,10 +342,10 @@ class MainActivity : ComponentActivity() {
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
                                 onOpenDatePicker = { viewModel.setShowDatePicker(true) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) }
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) }
                             )
                         } else if (uiState.isShnayimMikraReaderOpen) {
                             BackHandler(enabled = true) {
@@ -334,11 +355,11 @@ class MainActivity : ComponentActivity() {
                                 onSaveCompletion = { viewModel.saveStudyCompletion(it) },
                                 chumashLesson = uiState.dailyShnayimMikra,
                                 selectedAliyaIndex = uiState.selectedShnayimMikraAliyaIndex,
-                                preferences = uiState.preferences,
+                                preferences = readerPreferences,
                                 isLoading = uiState.isChumashLoading,
                                 onSelectAliya = { viewModel.selectShnayimMikraAliya(it) },
-                                onTorahTextModeChange = { viewModel.setTorahTextMode(it) },
-                                onChangeFontSize = { viewModel.setFontSize(it) },
+                                onTorahTextModeChange = { viewModel.setTorahTextMode(it, readerStudy) },
+                                onChangeFontSize = { viewModel.setFontSize(it, readerStudy) },
                                 onToggleAliyaCompletion = { parasha, aliyaIdx ->
                                     viewModel.toggleShnayimMikraAliyaCompleted(parasha, aliyaIdx)
                                 },
@@ -351,10 +372,10 @@ class MainActivity : ComponentActivity() {
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
                                 onOpenDatePicker = { viewModel.setShowDatePicker(true) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) },
                                 onShnayimMikraScopeChange = { viewModel.setShnayimMikraScope(it) },
                                 shnayimMikra = true
                             )
@@ -369,13 +390,13 @@ class MainActivity : ComponentActivity() {
                                 lesson = uiState.dailyTehillim,
                                 isLoading = uiState.isTehillimLoading,
                                 onBack = { viewModel.openTehillimReader(false) },
-                                preferences = uiState.preferences,
-                                onFontSizeChange = { viewModel.setFontSize(it) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onNikudToggle = viewModel::setTehillimShowNikud,
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) },
+                                preferences = readerPreferences,
+                                onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onNikudToggle = { viewModel.setTehillimShowNikud(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) },
                                 hebrewDateText = uiState.dailyLesson?.hebrewDate ?: "",
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
@@ -395,13 +416,13 @@ class MainActivity : ComponentActivity() {
                                 lesson = uiState.dailyTanya,
                                 isLoading = uiState.isTanyaLoading,
                                 onBack = { viewModel.openTanyaReader(false) },
-                                preferences = uiState.preferences,
-                                onFontSizeChange = { viewModel.setFontSize(it) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onNikudToggle = { viewModel.toggleShowNikud(it) },
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) },
+                                preferences = readerPreferences,
+                                onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) },
                                 hebrewDateText = uiState.dailyLesson?.hebrewDate ?: "",
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
@@ -416,13 +437,13 @@ class MainActivity : ComponentActivity() {
                                 lesson = uiState.dailyHayomYom, isLoading = false,
                                 readerTitle = "היום יום", contentId = "hayom_yom", allowPrintLayout = false,
                                 onBack = { viewModel.openHayomYomReader(false) },
-                                preferences = uiState.preferences,
-                                onFontSizeChange = { viewModel.setFontSize(it) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onNikudToggle = { viewModel.toggleShowNikud(it) },
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) },
+                                preferences = readerPreferences,
+                                onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) },
                                 hebrewDateText = uiState.dailyHayomYom?.hebrewDate.orEmpty(),
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
@@ -439,7 +460,7 @@ class MainActivity : ComponentActivity() {
                                 onCompleted = { viewModel.completeStudy("mitzvot") },
                                 assignment = uiState.dailyMitzvahAssignment!!,
                                 entries = uiState.dailyMitzvahEntries,
-                                preferences = uiState.preferences,
+                                preferences = readerPreferences,
                                 hebrewDateText = uiState.dailyLesson?.hebrewDate ?: "",
                                 savedAnchor = uiState.savedMitzvahAnchor,
                                 onBack = { viewModel.openMitzvahReader(false) },
@@ -449,12 +470,12 @@ class MainActivity : ComponentActivity() {
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
                                 onOpenDatePicker = { viewModel.setShowDatePicker(true) },
-                                onFontSizeChange = { viewModel.setFontSize(it) },
-                                onLineSpacingChange = { viewModel.setLineSpacing(it) },
-                                onFontFamilyChange = { viewModel.setFontFamily(it) },
-                                onNikudToggle = { viewModel.toggleShowNikud(it) },
-                                onThemeChange = { viewModel.setReaderTheme(it) },
-                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it) }
+                                onFontSizeChange = { viewModel.setFontSize(it, readerStudy) },
+                                onLineSpacingChange = { viewModel.setLineSpacing(it, readerStudy) },
+                                onFontFamilyChange = { viewModel.setFontFamily(it, readerStudy) },
+                                onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
+                                onThemeChange = { viewModel.setReaderTheme(it, readerStudy) },
+                                onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) }
                             )
                         } else if (uiState.activeChapter != null) {
                             val audioTrack = uiState.dailyLesson?.track ?: "one"
@@ -480,7 +501,7 @@ class MainActivity : ComponentActivity() {
                                 activeChaptersList = uiState.activeChaptersList,
                                 savedPosition = uiState.activeReadingPosition,
                                 isCompleted = uiState.isCurrentChapterCompleted,
-                                preferences = uiState.preferences,
+                                preferences = readerPreferences,
                                 dailyLesson = uiState.dailyLesson,
                                 completedChapterIds = uiState.completedChapterIds,
                                 onOpenChapter = { chId -> viewModel.openChapter(chId) },
@@ -500,12 +521,12 @@ class MainActivity : ComponentActivity() {
                                     viewModel.resumeLastReading()
                                 },
                                 onOpenDatePicker = { viewModel.setShowDatePicker(true) },
-                                onFontSizeChange = { size -> viewModel.setFontSize(size) },
-                                onLineSpacingChange = { spacing -> viewModel.setLineSpacing(spacing) },
-                                onFontFamilyChange = { family -> viewModel.setFontFamily(family) },
-                                onNikudToggle = { show -> viewModel.toggleShowNikud(show) },
-                                onThemeChange = { theme -> viewModel.setReaderTheme(theme) },
-                                onKeepScreenOnChange = { keep -> viewModel.setKeepScreenOn(keep) },
+                                onFontSizeChange = { size -> viewModel.setFontSize(size, readerStudy) },
+                                onLineSpacingChange = { spacing -> viewModel.setLineSpacing(spacing, readerStudy) },
+                                onFontFamilyChange = { family -> viewModel.setFontFamily(family, readerStudy) },
+                                onNikudToggle = { show -> viewModel.toggleShowNikud(show, readerStudy) },
+                                onThemeChange = { theme -> viewModel.setReaderTheme(theme, readerStudy) },
+                                onKeepScreenOnChange = { keep -> viewModel.setKeepScreenOn(keep, readerStudy) },
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) }
                             )

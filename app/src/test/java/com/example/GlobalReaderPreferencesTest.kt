@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.ReaderDisplayStudy
 import com.example.data.local.UserPreferencesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -14,6 +15,43 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class GlobalReaderPreferencesTest {
+    @Test fun sharedDisplayIsDefaultAndPerStudyEditsSurviveReturningToSharedMode() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = UserPreferencesRepository(context)
+        val initial = repository.userPreferencesFlow.first()
+        assertTrue(initial.sharedReaderDisplay)
+        val tanya = ReaderDisplayStudy.TANYA
+        val chumash = ReaderDisplayStudy.CHUMASH
+        try {
+            repository.updateTanyaBookView(true)
+            repository.updateFontFamily("sans", tanya)
+            assertEquals("sans", repository.userPreferencesFlow.first().forReader(chumash).fontFamily)
+
+            repository.updateSharedReaderDisplay(false)
+            repository.updateFontFamily("serif", tanya)
+            repository.updateFontSize(24f, tanya)
+            repository.updateReaderTheme("sepia", tanya)
+            repository.updateTorahTextMode("teamim", chumash)
+            val scoped = UserPreferencesRepository(context).userPreferencesFlow.first()
+            assertEquals("serif", scoped.forReader(tanya).fontFamily)
+            assertEquals(24f, scoped.forReader(tanya).fontSizeSp)
+            assertEquals("sepia", scoped.forReader(tanya).readerTheme)
+            assertEquals("teamim", scoped.forReader(chumash).torahTextMode)
+            assertEquals("sans", scoped.forReader(chumash).fontFamily)
+            assertEquals(initial.fontSizeSp, scoped.forReader(chumash).fontSizeSp)
+            assertTrue(scoped.forReader(tanya).tanyaBookView)
+
+            repository.updateSharedReaderDisplay(true)
+            assertEquals("sans", repository.userPreferencesFlow.first().forReader(tanya).fontFamily)
+            repository.updateSharedReaderDisplay(false)
+            assertEquals("serif", repository.userPreferencesFlow.first().forReader(tanya).fontFamily)
+        } finally {
+            repository.updateSharedReaderDisplay(initial.sharedReaderDisplay)
+            repository.updateFontFamily(initial.fontFamily)
+            repository.updateTanyaBookView(initial.tanyaBookView)
+        }
+    }
+
     @Test fun tehillimNikudDefaultsOffAndPersistsSeparately() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = UserPreferencesRepository(context)
