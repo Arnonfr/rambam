@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
 fun MainContentList(
+    onOpenJournal: (LocalDate?) -> Unit = {},
     playback: com.example.data.prayers.audio.StudyPlaybackState? = null,
     onOpenCompletion: (com.example.data.local.SavedStudyCompletion) -> Unit = {},
     onRemoveCompletion: (String) -> Unit = {},
@@ -203,14 +204,37 @@ fun MainContentList(
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF575757)
                     )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { onOpenJournal(null) },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Black),
+                        modifier = Modifier.testTag("home_open_journal")
+                    ) {
+                        StudyLineIcon("hayom_yom", Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("יומן הלימוד שלי", fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
                     TextButton(
                         onClick = onOpenSettings,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF686868)),
                         modifier = Modifier.testTag("home_study_preferences")
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("העדפות", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                    }
+                }
+            }
+            uiState.unfinishedStudies?.let { unfinished ->
+                item(key = "unfinished_studies") {
+                    Row(Modifier.fillMaxWidth().background(Color(0xFFF7F5FB)).heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { onOpenJournal(unfinished.latestDate) }
+                        .testTag("home_unfinished_studies").padding(horizontal = 18.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(unfinished.text, fontSize = 14.sp, color = Color.Black, modifier = Modifier.weight(1f))
+                        Icon(Icons.Default.KeyboardArrowLeft, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
                     }
                 }
             }

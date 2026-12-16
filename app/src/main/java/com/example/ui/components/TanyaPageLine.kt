@@ -40,7 +40,7 @@ fun TanyaPageLine(
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            if (showAnchor) HorizontalDivider(color = Color(0xFF73D4ED), thickness = 2.dp)
+            if (showAnchor) StoppedHereStrip(Color(0xFFEA78D5), textColor = textColor)
             TanyaPrintedLine(line, textColor)
         }
         if (last) {

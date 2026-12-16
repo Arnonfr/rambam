@@ -61,9 +61,14 @@ import com.example.ui.components.ReaderTypographySheet
 import com.example.ui.components.StudyTextBlock
 import com.example.ui.components.endOfLessonPull
 import com.example.ui.components.rememberReaderViewportState
+import com.example.ui.components.rememberReaderStop
+import com.example.ui.components.RecordReadingStart
+import com.example.ui.components.StoppedHereBadge
 import com.example.ui.components.rememberEndOfLessonPullState
 import com.example.ui.theme.*
 import com.example.ui.util.HebrewNumberFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 sealed interface ReaderUiRow {
     val key: String
@@ -255,6 +260,10 @@ fun ReaderScreen(
         assignmentDate = dailyLesson?.studyDate ?: chapter.id,
         rowKeys = flatRows.map { it.key }, fallbackIndex = initialListIndex, fallbackOffset = initialOffset
     )
+    val stopKey = rememberReaderStop(preferences.selectedTrack, dailyLesson?.studyDate.orEmpty(), "rambam_${preferences.selectedTrack}",
+        flatRows.map { it.key }, flatRows.filterIsInstance<ReaderUiRow.HalachaRow>().map { it.key },
+        if (resumePosition != null) initialListIndex else -1)
+    RecordReadingStart(listState, preferences.selectedTrack, dailyLesson?.studyDate.orEmpty(), flatRows.isNotEmpty())
     val completionPullState = rememberEndOfLessonPullState(
         key = dailyLesson?.studyDate ?: chapter.id,
         canScrollForward = { listState.canScrollForward },
@@ -297,7 +306,9 @@ fun ReaderScreen(
     LaunchedEffect(listState, flatRows) {
         snapshotFlow {
             Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-        }.collect { (_, index, offset) ->
+        }.collectLatest { (_, index, offset) ->
+            // Save where the scroll settles. Pause and exit save at once, below.
+            delay(200)
             val (activeHalacha, activeHeader) = getActiveHalachaInfo(index)
             val fraction = (offset.toFloat() / 300f).coerceIn(0f, 1f)
             if (activeHalacha != null) {
@@ -434,7 +445,7 @@ fun ReaderScreen(
                                 halacha = row.halacha,
                                 preferences = preferences,
                                 fontFamily = activeFontFamily,
-                                isReadingAnchor = false,
+                                isReadingAnchor = row.key == stopKey,
                                 modifier = Modifier.padding(bottom = 20.dp)
                             )
                         }
@@ -537,6 +548,8 @@ fun ReaderScreen(
                 ReaderAudioOverlay(onClose = { showAudio = false }) { audioControls() }
             }
 
+            StoppedHereBadge(listState, flatRows.indexOfFirst { it.key == stopKey }, Color(0xFFFFA477), Modifier.align(Alignment.TopStart))
+
             ManualStudyCompletionControls(manualCompletion, listState, completionRows,
                 track = preferences.selectedTrack, studyDate = dailyLesson?.studyDate.orEmpty(),
                 dateLabel = dailyLesson?.hebrewDate.orEmpty(), title = "רמב״ם", onSave = onSaveCompletion)
@@ -600,6 +613,7 @@ private fun HalachaBlock(
             fontFamily = fontFamily,
             textColor = MaterialTheme.colorScheme.onBackground,
             isReadingAnchor = isReadingAnchor,
+            anchorColor = Color(0xFFFF6422),
             modifier = Modifier,
             testTag = "halacha_item_${halacha.halachaNumber}",
             textIncludesIndex = true

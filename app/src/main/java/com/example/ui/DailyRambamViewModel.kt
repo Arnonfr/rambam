@@ -9,6 +9,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.SavedStudyCompletion
 import com.example.data.local.StudyCompletionStore
+import com.example.data.local.StudyHistoryStore
+import com.example.data.journal.StudyJournalRepository
+import com.example.domain.journal.HebrewMonth
+import com.example.domain.journal.JournalUndo
+import com.example.domain.journal.StudyDayStatus
+import com.example.domain.journal.StudyJournalRules
+import com.example.domain.journal.StudyJournalState
+import com.example.domain.journal.UnfinishedStudies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.data.local.ChapterCompletionEntity
@@ -131,8 +139,15 @@ data class DailyRambamUiState(
     val bookmarkDates: Map<String, String> = emptyMap(),
     val completedBookmarks: Set<String> = emptySet(),
     val studyProgress: Map<String, Float> = emptyMap(),
-    val completedStudyDates: Map<String, String> = emptyMap()
-)
+    val completedStudyDates: Map<String, String> = emptyMap(),
+    /** The Rambam lesson on screen. It stays fixed for the whole visit, whatever home selects. */
+    val activeLesson: DailyLessonResult? = null,
+    val journal: StudyJournalState? = null,
+    val unfinishedStudies: UnfinishedStudies? = null
+) {
+    val isReaderOpen: Boolean get() = activeChapter != null || isChumashReaderOpen || isShnayimMikraReaderOpen ||
+        isTehillimReaderOpen || isTanyaReaderOpen || isHayomYomReaderOpen || isMitzvahReaderOpen
+}
 
 class DailyRambamViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -149,6 +164,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     private val dbInitializer = DatabaseInitializer(application, dao)
     private val readingStateManager = ReadingStateManager(application)
     private val contentReadingAnchorManager = ContentReadingAnchorManager(application)
+    private val history = StudyHistoryStore.get(application)
+    private val journalRepository = StudyJournalRepository(history, dao, chumashRepository) { date, track -> getLessonForDate(date, track) }
 
     private val _uiState = MutableStateFlow(DailyRambamUiState())
     val uiState: StateFlow<DailyRambamUiState> = _uiState.asStateFlow()
@@ -156,6 +173,10 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     private var autoSaveJob: Job? = null
     private var completionsJob: Job? = null
     private var tehillimRefreshJob: Job? = null
+    private var tanyaRefreshJob: Job? = null
+    private var chumashRefreshJob: Job? = null
+    private var chapterCompletionJob: Job? = null
+    private var journalJob: Job? = null
 
     private val studyCompletionStore = StudyCompletionStore(application)
 
@@ -220,6 +241,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             dbInitializer.initializeIfNeeded()
             prefsRepository.ensureStudyListV2Migrated()
             observePreferences()
+            observeHistory()
             observeSectionsAndChapters()
             refreshDailyChumash(effective)
             refreshDailyTehillim(effective)
@@ -229,7 +251,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun selectedStudyDateKey(): String =
-        _uiState.value.dailyLesson?.studyDate ?: _uiState.value.selectedStudyDate.toString()
+        _uiState.value.selectedStudyDate.toString()
 
     private fun <T : ReadingPositionEntity?> onlyForSelectedStudyDay(position: T, track: String): T? {
         return if (readingStateManager.isStudyDateCurrent(track, selectedStudyDateKey())) {
@@ -239,10 +261,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private fun savedAnchorPosition(track: String): ReadingPositionEntity? {
-        val anchor = readingStateManager.getSavedAnchor(track)
-            ?.takeIf { it.studyDate == selectedStudyDateKey() }
-            ?: return null
+    private fun savedAnchorPosition(track: String, date: String = selectedStudyDateKey()): ReadingPositionEntity? {
+        val anchor = readingStateManager.getSavedAnchor(track, date) ?: return null
         return ReadingPositionEntity(
             track = anchor.track,
             chapterId = anchor.chapterId,
@@ -259,14 +279,144 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun updateBookmarks() {
         updateStudyProgress()
-        val dates = listOf("one", "three", "chumash", "shnayim_mikra", "tehillim", "tanya", "hayom_yom")
-            .mapNotNull { track -> readingStateManager.getSavedAnchor(track)?.let { track to it.studyDate } }
-            .toMap().toMutableMap()
-        contentReadingAnchorManager.getLatest("sefer_hamitzvot")?.let { dates["mitzvot"] = it.assignmentDate }
+        val selected = selectedStudyDateKey()
+        val tracks = StudyHistoryStore.TRACKS
+        // The selected day's own position comes first; otherwise offer the newest one of the track.
+        val dates = tracks.mapNotNull { track ->
+            val date = if (history.record(track, selected)?.position != null) selected
+                else history.latestPosition(track)?.studyDate
+            date?.let { track to it }
+        }.toMap()
         _uiState.update { it.copy(bookmarkDates = dates,
-            completedStudyDates = listOf("one", "three", "chumash", "shnayim_mikra", "tehillim", "tanya", "mitzvot", "hayom_yom")
-                .mapNotNull { track -> readingStateManager.completedDate(track)?.let { track to it } }.toMap(),
-            completedBookmarks = dates.filter { (track, date) -> readingStateManager.isCompleted(track, date) }.keys) }
+            completedStudyDates = tracks.filter { track -> readingStateManager.isCompleted(track, selected) }.associateWith { selected },
+            completedBookmarks = dates.filter { (track, date) -> readingStateManager.isCompleted(track, date) }.keys,
+            unfinishedStudies = journalRepository.unfinished(it.effectiveToday, visibleTracks(it.preferences)),
+            dailyTanya = it.dailyTanya?.let { l -> l.copy(isCompleted = readingStateManager.isCompleted("tanya", l.date)) },
+            dailyHayomYom = it.dailyHayomYom?.let { l -> l.copy(isCompleted = readingStateManager.isCompleted("hayom_yom", l.date)) },
+            dailyChumash = it.dailyChumash?.let { l -> journalRepository.withCompletion(l, "chumash") },
+            dailyShnayimMikra = it.dailyShnayimMikra?.let { l -> journalRepository.withCompletion(l, "shnayim_mikra") }) }
+    }
+
+    private fun visibleTracks(preferences: UserPreferences) = StudyJournalRules.tracksOf(preferences.visibleStudies)
+
+    private fun observeHistory() {
+        viewModelScope.launch {
+            journalRepository.importPreviousCompletions(_uiState.value.effectiveToday, prefsRepository.userPreferencesFlow.first().completedAliyot)
+            updateBookmarks()
+        }
+        viewModelScope.launch {
+            history.changes.collectLatest {
+                delay(50)
+                if (!_uiState.value.isReaderOpen) updateBookmarks()
+                refreshJournal()
+            }
+        }
+    }
+
+    // Study journal
+
+    fun openJournal(date: LocalDate = _uiState.value.selectedStudyDate) {
+        val home = _uiState.value.selectedStudyDate
+        _uiState.update { it.copy(journal = StudyJournalState(HebrewMonth.of(date), date, homeDate = home)) }
+        refreshJournal()
+    }
+
+    fun closeJournal() {
+        val journal = _uiState.value.journal ?: return
+        journalJob?.cancel()
+        _uiState.update { it.copy(journal = null) }
+        if (_uiState.value.selectedStudyDate != journal.homeDate) setSelectedStudyDate(journal.homeDate)
+        else updateBookmarks()
+        checkAndUpdateCurrentDate()
+    }
+
+    fun selectJournalDate(date: LocalDate) {
+        _uiState.update { state -> state.copy(journal = state.journal?.let {
+            it.copy(selectedDate = date, month = if (date in it.month) it.month else HebrewMonth.of(date),
+                studies = if (date == it.selectedDate) it.studies else emptyList(),
+                undo = it.undo?.takeIf { undo -> undo.date == date })
+        }) }
+        refreshJournal()
+    }
+
+    fun stepJournalMonth(forward: Boolean) {
+        _uiState.update { state -> state.copy(journal = state.journal?.let {
+            it.copy(month = if (forward) it.month.next() else it.month.previous()) }) }
+        refreshJournal()
+    }
+
+    private fun refreshJournal() {
+        val journal = _uiState.value.journal ?: return
+        journalJob?.cancel()
+        journalJob = viewModelScope.launch {
+            val today = _uiState.value.effectiveToday
+            val visible = visibleTracks(_uiState.value.preferences)
+            val summaries = withContext(Dispatchers.IO) { journalRepository.summaries(journal.month, today, visible) }
+            _uiState.update { state -> state.copy(journal = state.journal?.takeIf { it.month == journal.month }
+                ?.copy(summaries = summaries) ?: state.journal) }
+            val studies = journalRepository.studies(journal.selectedDate, today, visible)
+            _uiState.update { state -> state.copy(journal = state.journal?.takeIf { it.selectedDate == journal.selectedDate }
+                ?.copy(studies = studies) ?: state.journal) }
+        }
+    }
+
+    private fun changeJournal(tracks: List<String>, completed: Boolean, message: String) {
+        val date = _uiState.value.journal?.selectedDate ?: return
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            val days = journalRepository.setCompleted(tracks, date, completed)
+            _uiState.update { state -> state.copy(journal = state.journal?.copy(undo = JournalUndo(date, message, days))) }
+            updateBookmarks()
+        }
+    }
+
+    fun toggleJournalStudy(track: String) {
+        val study = _uiState.value.journal?.studies?.firstOrNull { it.track == track } ?: return
+        val done = study.status != StudyDayStatus.COMPLETED
+        changeJournal(listOf(track), done, if (done) "${study.title} סומן כנלמד" else "הסימון של ${study.title} בוטל")
+    }
+
+    fun completeJournalDay() {
+        val open = _uiState.value.journal?.studies.orEmpty().filter { it.status != StudyDayStatus.COMPLETED }
+        changeJournal(open.map { it.track }, true, "כל השיעורים סומנו כנלמדו")
+    }
+
+    fun undoJournalChange() {
+        val undo = _uiState.value.journal?.undo ?: return
+        viewModelScope.launch {
+            journalRepository.restore(undo)
+            _uiState.update { state -> state.copy(journal = state.journal?.copy(undo = null)) }
+            updateBookmarks()
+        }
+    }
+
+    /** Opens the regular reader for that day. The home date and the preferred track stay as they were. */
+    fun openJournalStudy(track: String) {
+        val date = _uiState.value.journal?.takeUnless { it.opening }?.selectedDate ?: return
+        _uiState.update { it.copy(journal = it.journal?.copy(opening = true, undo = null)) }
+        viewModelScope.launch {
+            try {
+                openStudy(track, date)
+            } finally {
+                _uiState.update { it.copy(journal = it.journal?.copy(opening = false)) }
+            }
+        }
+    }
+
+    private suspend fun openStudy(track: String, date: LocalDate) {
+        setSelectedStudyDate(date)
+        val key = date.toString()
+        val ready = when (track) {
+            "one", "three" -> getLessonForDate(date, track)?.takeIf { it.chapters.isNotEmpty() }
+                ?.let { openLesson(it); true } ?: false
+            "chumash" -> { chumashRefreshJob?.join(); (_uiState.value.dailyChumash?.date == key).also { if (it) openChumashReader() } }
+            "shnayim_mikra" -> { chumashRefreshJob?.join(); (_uiState.value.dailyShnayimMikra?.date == key).also { if (it) openShnayimMikraReader() } }
+            "tanya" -> { tanyaRefreshJob?.join(); (_uiState.value.dailyTanya?.date == key).also { if (it) openTanyaReader() } }
+            "tehillim" -> { tehillimRefreshJob?.join(); (_uiState.value.dailyTehillim?.date == key).also { if (it) openTehillimReader(true) } }
+            "mitzvot" -> (_uiState.value.dailyMitzvahAssignment != null).also { if (it) openMitzvahReader(true) }
+            else -> (_uiState.value.dailyHayomYom != null).also { if (it) openHayomYomReader(true) }
+        }
+        if (!ready) _uiState.update { it.copy(noticeMessage = "השיעור לא נטען. המיקום שלך שמור ואפשר לנסות שוב") }
     }
 
     fun refreshStudyProgress() = updateBookmarks()
@@ -282,14 +432,14 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 val counts = chapters.map { chapter -> state.sectionChapters[chapter.sectionId]
                     ?.firstOrNull { it.chapterNumber == chapter.chapterNumber }?.halachotCount ?: 1 }
                 val done = repository.getCompletionsForDate(track, date).first().map { it.chapterId }.toSet()
-                val anchor = readingStateManager.getSavedAnchor(track)?.takeIf { it.studyDate == date }
+                val anchor = readingStateManager.getSavedAnchor(track, date)
                 val index = chapters.indexOfFirst { "${it.sectionId}_${it.chapterNumber}" == anchor?.chapterId }
                 progress[track] = com.example.domain.content.DailyReadingProgress.ratio(counts,
                     chapters.indices.filter { "${chapters[it].sectionId}_${chapters[it].chapterNumber}" in done }.toSet(),
                     index, if (anchor != null) anchor.halachaIndex + anchor.scrollOffsetFraction.coerceIn(0f, .99f) else 0f)
             }
             for (track in listOf("chumash", "shnayim_mikra", "tehillim", "tanya", "hayom_yom")) {
-                val anchor = readingStateManager.getSavedAnchor(track)?.takeIf { it.studyDate == date }
+                val anchor = readingStateManager.getSavedAnchor(track, date)
                 val fraction = if (anchor == null) 0f else when (track) {
                     "chumash", "shnayim_mikra" -> {
                         val lesson = if (track == "chumash") state.dailyChumash else state.dailyShnayimMikra
@@ -315,20 +465,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    // Merely viewing another date never clears a bookmark. Entering its lesson does.
-    private suspend fun prepareLessonEntry(track: String) {
-        val previousDate = _uiState.value.bookmarkDates[track] ?: return
-        if (previousDate == selectedStudyDateKey()) return
-        autoSaveJob?.join()
-        dao.clearReadingPositions(track)
-        readingStateManager.clearTrack(track)
-        if (track == "mitzvot") contentReadingAnchorManager.clear("sefer_hamitzvot")
-        if (track == "hayom_yom") contentReadingAnchorManager.clear("hayom_yom")
-        updateBookmarks()
-    }
-
-    fun completeStudy(track: String) {
-        readingStateManager.setCompleted(track, selectedStudyDateKey())
+    fun completeStudy(track: String, date: String = selectedStudyDateKey()) {
+        readingStateManager.setCompleted(track, date)
         updateBookmarks()
     }
 
@@ -339,19 +477,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 prefsRepository.updateTrack(track)
                 _uiState.update { it.copy(preferences = it.preferences.copy(selectedTrack = track)) }
             }
-            setSelectedStudyDate(date)
-            when (track) {
-                "one", "three" -> {
-                    val anchor = readingStateManager.getSavedAnchor(track) ?: return@launch
-                    openChapter(anchor.chapterId, anchor.halachaIndex)
-                }
-                "chumash" -> { refreshDailyChumash(date).join(); openChumashReader() }
-                "shnayim_mikra" -> { refreshDailyChumash(date).join(); openShnayimMikraReader() }
-                "tanya" -> { refreshDailyTanya(date).join(); openTanyaReader() }
-                "tehillim" -> { refreshDailyTehillim(date).join(); openTehillimReader(true) }
-                "mitzvot" -> { refreshDailyMitzvah(date); openMitzvahReader(true) }
-                "hayom_yom" -> { refreshHayomYom(date); openHayomYomReader(true) }
-            }
+            openStudy(track, date)
         }
     }
 
@@ -390,6 +516,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             var previous: UserPreferences? = null
             prefsRepository.userPreferencesFlow.collectLatest { prefs ->
+                history.syncEnrollment(visibleTracks(prefs), calculateEffectiveToday(prefs).toString())
                 val reloadLessons = previous?.copy(tehillimShowNikud = prefs.tehillimShowNikud) != prefs
                 previous = prefs
                 _uiState.update { it.copy(preferences = prefs) }
@@ -498,6 +625,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun checkAndUpdateCurrentDate(forceUpdate: Boolean = false) {
+        // The day can change while a lesson is open. The lesson keeps its day until it is closed.
+        if (_uiState.value.isReaderOpen || _uiState.value.journal != null) return
         val prefs = _uiState.value.preferences
         val newEffectiveToday = calculateEffectiveToday(prefs)
         val oldEffectiveToday = _uiState.value.effectiveToday
@@ -544,7 +673,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun refreshDailyLesson() {
         val prefs = _uiState.value.preferences
-        val effective = calculateEffectiveToday(prefs)
+        val effective = if (_uiState.value.isReaderOpen || _uiState.value.journal != null) _uiState.value.effectiveToday
+            else calculateEffectiveToday(prefs)
         val oldEffective = _uiState.value.effectiveToday
         val isTrackingToday = _uiState.value.selectedStudyDate == oldEffective
         val selected = if (isTrackingToday) effective else _uiState.value.selectedStudyDate
@@ -566,7 +696,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 dailyLesson = lesson
             )
         }
-        observeCompletionsForDate(prefs.selectedTrack, lesson.studyDate)
+        // An open lesson keeps its own chapter marks, also when it is not the preferred track.
+        if (_uiState.value.activeLesson == null) observeCompletionsForDate(prefs.selectedTrack, lesson.studyDate)
         refreshDailyChumash(selected)
         refreshDailyTehillim(selected)
         refreshDailyTanya(selected)
@@ -580,7 +711,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         val lesson = repository.getDailyLesson(
             instant = testInstant,
             zoneId = israelZone,
-            track = prefs.selectedTrack,
+            track = _uiState.value.activeLesson?.track ?: prefs.selectedTrack,
             dayBoundary = prefs.dayBoundary,
             cityName = prefs.selectedCity
         )
@@ -593,13 +724,14 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 showDatePickerDialog = false
             )
         }
-        observeCompletionsForDate(prefs.selectedTrack, lesson.studyDate)
+        updateBookmarks()
+        observeCompletionsForDate(lesson.track, lesson.studyDate)
         refreshDailyChumash(date)
         refreshDailyTehillim(date)
         refreshDailyTanya(date)
         refreshDailyMitzvah(date)
         if (_uiState.value.activeChapter != null) {
-            openDailyLesson(forceStartAtBeginning = true)
+            viewModelScope.launch { openLesson(lesson) }
         }
     }
 
@@ -644,23 +776,21 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             return
         }
         viewModelScope.launch {
-            if (open) prepareLessonEntry("hayom_yom")
             _uiState.update { it.copy(isHayomYomReaderOpen = open) }
+            if (!open) afterReaderClosed()
         }
     }
 
     fun saveHayomYomPosition(section: TanyaSection, lesson: DailyTanyaLesson) {
-        if (lesson.date != _uiState.value.selectedStudyDate.toString()) return
         readingStateManager.saveAnchor(isReaderActive = true, track = "hayom_yom",
             chapterId = lesson.fullRef, sectionId = "hayom_yom", chapterNumber = 0,
             halachaId = "section_${section.sectionIndex}", halachaIndex = section.sectionIndex - 1,
-            scrollOffsetFraction = 0f, studyDate = lesson.date, immediateCommit = true)
+            scrollOffsetFraction = 0f, studyDate = lesson.date, immediateCommit = true, label = sectionLabel(section, lesson))
         updateBookmarks()
     }
 
     fun completeHayomYom() {
-        completeStudy("hayom_yom")
-        _uiState.update { it.copy(dailyHayomYom = it.dailyHayomYom?.copy(isCompleted = true)) }
+        completeStudy("hayom_yom", _uiState.value.dailyHayomYom?.date ?: return)
     }
 
     fun openMitzvahReader(open: Boolean) {
@@ -669,7 +799,6 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             return
         }
         viewModelScope.launch {
-        if (open) prepareLessonEntry("mitzvot")
         val date = _uiState.value.selectedStudyDate.toString()
         _uiState.update {
             it.copy(
@@ -681,30 +810,33 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 }
             )
         }
+        if (!open) afterReaderClosed()
         }
     }
 
-    fun saveMitzvahPosition(blockIndex: Int, blockId: String, sectionId: String) {
-        val assignment = _uiState.value.dailyMitzvahAssignment ?: return
+    private fun sectionLabel(section: TanyaSection, lesson: DailyTanyaLesson): String =
+        if (lesson.sections.size < 2) "" else "קטע ${HebrewNumberFormatter.toHebrewNumeral(section.sectionIndex, true)}"
+
+    fun saveMitzvahPosition(blockIndex: Int, blockId: String, sectionId: String, studyDate: String, label: String = "") {
         val anchor = ContentReadingAnchor(
             contentId = "sefer_hamitzvot",
-            assignmentDate = assignment.studyDate.toString(),
+            assignmentDate = studyDate,
             sectionId = sectionId,
             blockId = blockId,
             blockIndex = blockIndex
         )
         contentReadingAnchorManager.save(anchor)
+        history.savePosition(SavedReadingAnchor(false, "mitzvot", "sefer_hamitzvot", sectionId, 0, blockId,
+            blockIndex, 0f, studyDate, anchor.updatedAt), label)
+        if (_uiState.value.selectedStudyDate.toString() == studyDate) _uiState.update { it.copy(savedMitzvahAnchor = anchor) }
         updateBookmarks()
-        _uiState.update { it.copy(savedMitzvahAnchor = anchor) }
     }
 
     fun openTehillimReader(open: Boolean) {
         if (open) {
             if (_uiState.value.dailyTehillim == null || _uiState.value.isTehillimLoading) return
             viewModelScope.launch {
-                prepareLessonEntry("tehillim")
-                val pos = onlyForSelectedStudyDay(repository.getLatestReadingPosition("tehillim").firstOrNull(), "tehillim")
-                    ?: savedAnchorPosition("tehillim")
+                val pos = savedAnchorPosition("tehillim")
                 _uiState.update {
                     it.copy(
                         isTehillimReaderOpen = true,
@@ -716,10 +848,11 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update {
                 it.copy(isTehillimReaderOpen = false)
             }
+            afterReaderClosed()
         }
     }
 
-    fun saveTehillimPosition(verse: com.example.domain.tehillim.TehillimVerse, chapter: TehillimChapter) {
+    fun saveTehillimPosition(verse: com.example.domain.tehillim.TehillimVerse, chapter: TehillimChapter, studyDate: String) {
         val track = "tehillim"
         
         // Save using anchor
@@ -732,8 +865,9 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             halachaId = "verse_${verse.verseNumber}",
             halachaIndex = verse.verseNumber - 1,
             scrollOffsetFraction = 0f,
-            studyDate = selectedStudyDateKey(),
-            immediateCommit = true
+            studyDate = studyDate,
+            immediateCommit = true,
+            label = "${chapter.chapterHebrew}, פסוק ${verse.verseHebrew}"
         )
         
         updateBookmarks()
@@ -751,32 +885,32 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 quoteFingerprint = ""
             )
             repository.saveReadingPosition(position)
-            _uiState.update { it.copy(latestTehillimPosition = position) }
+            if (selectedStudyDateKey() == studyDate) _uiState.update { it.copy(latestTehillimPosition = position) }
         }
     }
 
-    fun refreshDailyTanya(date: LocalDate = _uiState.value.selectedStudyDate): Job =
-        viewModelScope.launch {
+    fun refreshDailyTanya(date: LocalDate = _uiState.value.selectedStudyDate): Job {
+        tanyaRefreshJob?.cancel()
+        return viewModelScope.launch {
             _uiState.update { it.copy(isTanyaLoading = true) }
-            val lesson = tanyaRepository.getDailyTanyaLesson(date)
-            val pos = onlyForSelectedStudyDay(repository.getLatestReadingPosition("tanya").firstOrNull(), "tanya")
-                ?: savedAnchorPosition("tanya")
+            // The repository can fall back to another day's text. Never show it under this date.
+            val lesson = tanyaRepository.getDailyTanyaLesson(date, readingStateManager.isCompleted("tanya", date.toString()))
+                ?.takeIf { it.date == date.toString() }
             _uiState.update {
-                it.copy(
+                if (it.selectedStudyDate != date) it else it.copy(
                     dailyTanya = lesson,
                     isTanyaLoading = false,
-                    latestTanyaPosition = pos
+                    latestTanyaPosition = savedAnchorPosition("tanya", date.toString())
                 )
             }
-        }
+        }.also { tanyaRefreshJob = it }
+    }
 
     fun openTanyaReader(open: Boolean = true) {
         if (open) {
             if (_uiState.value.dailyTanya == null || _uiState.value.isTanyaLoading) return
             viewModelScope.launch {
-                prepareLessonEntry("tanya")
-                val pos = onlyForSelectedStudyDay(repository.getLatestReadingPosition("tanya").firstOrNull(), "tanya")
-                    ?: savedAnchorPosition("tanya")
+                val pos = savedAnchorPosition("tanya")
                 _uiState.update {
                     it.copy(
                         isTanyaReaderOpen = true,
@@ -788,6 +922,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update {
                 it.copy(isTanyaReaderOpen = false)
             }
+            afterReaderClosed()
         }
     }
 
@@ -802,8 +937,9 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             halachaId = "section_${section.sectionIndex}",
             halachaIndex = section.sectionIndex - 1,
             scrollOffsetFraction = 0f,
-            studyDate = selectedStudyDateKey(),
-            immediateCommit = true
+            studyDate = lesson.date,
+            immediateCommit = true,
+            label = sectionLabel(section, lesson)
         )
         updateBookmarks()
         autoSaveJob?.cancel()
@@ -820,7 +956,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 quoteFingerprint = ""
             )
             repository.saveReadingPosition(position)
-            _uiState.update {
+            if (selectedStudyDateKey() == lesson.date) _uiState.update {
                 it.copy(
                     latestPosition = position,
                     latestTanyaPosition = position
@@ -832,26 +968,27 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     fun toggleTanyaCompletion() {
         val currentLesson = _uiState.value.dailyTanya ?: return
         val newStatus = !currentLesson.isCompleted
-        readingStateManager.setCompleted("tanya", selectedStudyDateKey(), newStatus)
+        readingStateManager.setCompleted("tanya", currentLesson.date, newStatus)
         updateBookmarks()
         _uiState.update {
             it.copy(dailyTanya = currentLesson.copy(isCompleted = newStatus))
         }
     }
 
-    fun refreshDailyChumash(date: LocalDate = _uiState.value.selectedStudyDate): Job =
-        viewModelScope.launch {
+    fun refreshDailyChumash(date: LocalDate = _uiState.value.selectedStudyDate): Job {
+        chumashRefreshJob?.cancel()
+        return viewModelScope.launch {
             _uiState.update { it.copy(isChumashLoading = true) }
-            val completed = _uiState.value.preferences.completedAliyot
-            val lesson = chumashRepository.getDailyChumashLesson(date, completed)
-            val smLesson = chumashRepository.getDailyChumashLesson(date, shnayimMikraCompletedKeys(completed))
+            val source = chumashRepository.getDailyChumashLesson(date)
+            val lesson = source?.let { journalRepository.withCompletion(it, "chumash") }
+            val smLesson = source?.let { journalRepository.withCompletion(it, "shnayim_mikra") }
             val pos = latestTorahPosition("chumash")
             val smPos = latestTorahPosition("shnayim_mikra")
             val activeParasha = lesson?.parashaName ?: ""
             val isSameParasha = pos != null && pos.chapterId == activeParasha
             val targetAliya = lesson?.currentAliyaIndex ?: 1
             _uiState.update {
-                it.copy(
+                if (it.selectedStudyDate != date) it else it.copy(
                     dailyChumash = lesson,
                     dailyShnayimMikra = smLesson,
                     isChumashLoading = false,
@@ -861,15 +998,14 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                     latestShnayimMikraPosition = smPos?.takeIf { p -> p.chapterId == activeParasha }
                 )
             }
-        }
+        }.also { chumashRefreshJob = it }
+    }
 
     fun openChumashReader(aliyaIndex: Int? = null) {
         if (_uiState.value.dailyChumash == null || _uiState.value.isChumashLoading) return
         viewModelScope.launch {
-            prepareLessonEntry("chumash")
             val lesson = _uiState.value.dailyChumash
-            val pos = onlyForSelectedStudyDay(repository.getLatestReadingPosition("chumash").firstOrNull(), "chumash")
-                ?: savedAnchorPosition("chumash")
+            val pos = savedAnchorPosition("chumash")
             val activeParasha = lesson?.parashaName ?: ""
             val isSameParasha = pos != null && pos.chapterId == activeParasha
             val target = aliyaIndex
@@ -886,17 +1022,12 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private suspend fun latestTorahPosition(track: String) =
-        onlyForSelectedStudyDay(repository.getLatestReadingPosition(track).firstOrNull(), track)
-            ?: savedAnchorPosition(track)
-
-    private fun shnayimMikraCompletedKeys(all: Set<String>) =
-        all.filter { it.startsWith(SHNAYIM_MIKRA_KEY_PREFIX) }.map { it.removePrefix(SHNAYIM_MIKRA_KEY_PREFIX) }.toSet()
+    private fun latestTorahPosition(track: String) =
+        savedAnchorPosition(track)
 
     fun openShnayimMikraReader(aliyaIndex: Int? = null) {
         if (_uiState.value.dailyShnayimMikra == null || _uiState.value.isChumashLoading) return
         viewModelScope.launch {
-            prepareLessonEntry("shnayim_mikra")
             val lesson = _uiState.value.dailyShnayimMikra
             val pos = latestTorahPosition("shnayim_mikra")?.takeIf { it.chapterId == lesson?.parashaName }
             _uiState.update {
@@ -913,29 +1044,23 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun closeShnayimMikraReader() {
         _uiState.update { it.copy(isShnayimMikraReaderOpen = false) }
+        afterReaderClosed()
     }
 
     fun selectShnayimMikraAliya(index: Int) {
         _uiState.update { it.copy(selectedShnayimMikraAliyaIndex = index) }
     }
 
-    fun saveShnayimMikraPosition(verse: ChumashVerse, aliya: ChumashAliya) {
-        saveTorahPosition("shnayim_mikra", _uiState.value.dailyShnayimMikra ?: return, verse, aliya)
+    fun saveShnayimMikraPosition(verse: ChumashVerse, aliya: ChumashAliya, lesson: DailyChumashLesson) {
+        saveTorahPosition("shnayim_mikra", lesson, verse, aliya)
     }
 
-    fun toggleShnayimMikraAliyaCompleted(parashaName: String, aliyaIndex: Int) {
-        viewModelScope.launch {
-            val key = "$SHNAYIM_MIKRA_KEY_PREFIX$parashaName-$aliyaIndex"
-            val updatedKeys = _uiState.value.preferences.completedAliyot.toMutableSet()
-            val wasCompleted = !updatedKeys.add(key)
-            if (wasCompleted) updatedKeys.remove(key)
-            readingStateManager.setCompleted("shnayim_mikra", selectedStudyDateKey(), !wasCompleted)
-            updateBookmarks()
-            prefsRepository.toggleAliyaCompletion("$SHNAYIM_MIKRA_KEY_PREFIX$parashaName", aliyaIndex)
-            val lesson = chumashRepository.getDailyChumashLesson(_uiState.value.selectedStudyDate,
-                shnayimMikraCompletedKeys(updatedKeys))
-            _uiState.update { it.copy(dailyShnayimMikra = lesson) }
-        }
+    fun toggleShnayimMikraAliyaCompleted(lesson: DailyChumashLesson, aliyaIndex: Int) = toggleAliya("shnayim_mikra", lesson, aliyaIndex)
+
+    private fun toggleAliya(track: String, lesson: DailyChumashLesson, aliyaIndex: Int) {
+        val date = journalRepository.aliyaDate(lesson, aliyaIndex).toString()
+        readingStateManager.setCompleted(track, date, !readingStateManager.isCompleted(track, date))
+        updateBookmarks()
     }
 
     /** Switches between today's aliya and the whole parasha, keeping the reader at its current verse. */
@@ -956,8 +1081,8 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch { prefsRepository.updateTorahTextMode(mode, study) }
     }
 
-    fun saveChumashPosition(verse: ChumashVerse, aliya: ChumashAliya) {
-        saveTorahPosition("chumash", _uiState.value.dailyChumash ?: return, verse, aliya)
+    fun saveChumashPosition(verse: ChumashVerse, aliya: ChumashAliya, lesson: DailyChumashLesson) {
+        saveTorahPosition("chumash", lesson, verse, aliya)
     }
 
     private fun saveTorahPosition(track: String, lesson: DailyChumashLesson, verse: ChumashVerse, aliya: ChumashAliya) {
@@ -974,8 +1099,9 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             halachaId = verse.positionId,
             halachaIndex = verseIndex,
             scrollOffsetFraction = 0f,
-            studyDate = selectedStudyDateKey(),
-            immediateCommit = true
+            studyDate = lesson.date,
+            immediateCommit = true,
+            label = "פסוק ${verse.verseHebrew}"
         )
         
         updateBookmarks()
@@ -998,8 +1124,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun resumeChumashReading() {
         viewModelScope.launch {
-            val pos = onlyForSelectedStudyDay(repository.getLatestReadingPosition("chumash").firstOrNull(), "chumash")
-                ?: savedAnchorPosition("chumash")
+            val pos = savedAnchorPosition("chumash")
             if (pos != null && _uiState.value.dailyChumash?.parashaName == pos.chapterId) {
                 openChumashReader(pos.chapterNumber)
             } else {
@@ -1010,6 +1135,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun closeChumashReader() {
         _uiState.update { it.copy(isChumashReaderOpen = false) }
+        afterReaderClosed()
     }
 
     fun selectChumashAliya(index: Int) {
@@ -1018,19 +1144,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
 
 
-    fun toggleChumashAliyaCompleted(parashaName: String, aliyaIndex: Int) {
-        viewModelScope.launch {
-            val wasCompleted = "$parashaName-$aliyaIndex" in _uiState.value.preferences.completedAliyot
-            readingStateManager.setCompleted("chumash", selectedStudyDateKey(), !wasCompleted)
-            updateBookmarks()
-            prefsRepository.toggleAliyaCompletion(parashaName, aliyaIndex)
-            val updatedKeys = _uiState.value.preferences.completedAliyot.toMutableSet()
-            val key = "$parashaName-$aliyaIndex"
-            if (updatedKeys.contains(key)) updatedKeys.remove(key) else updatedKeys.add(key)
-            val lesson = chumashRepository.getDailyChumashLesson(_uiState.value.selectedStudyDate, updatedKeys)
-            _uiState.update { it.copy(dailyChumash = lesson) }
-        }
-    }
+    fun toggleChumashAliyaCompleted(lesson: DailyChumashLesson, aliyaIndex: Int) = toggleAliya("chumash", lesson, aliyaIndex)
 
     fun stepSelectedDate(deltaDays: Long) {
         setSelectedStudyDate(_uiState.value.selectedStudyDate.plusDays(deltaDays))
@@ -1103,7 +1217,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     private val recordingRepository by lazy { com.example.data.speech.RambamRecordingRepository(getApplication()) }
 
     fun prepareRecordedListening(onReady: (com.example.domain.speech.DailySpeechLesson) -> Unit, onError: (String) -> Unit) {
-        val assignment = _uiState.value.dailyLesson ?: run { onError("השיעור היומי עדיין בטעינה"); return }
+        val assignment = _uiState.value.activeLesson ?: _uiState.value.dailyLesson ?: run { onError("השיעור היומי עדיין בטעינה"); return }
         viewModelScope.launch {
             try { onReady(recordingRepository.resolve(assignment)) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -1112,7 +1226,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun prepareDailyListening(onReady: (com.example.domain.speech.DailySpeechLesson) -> Unit, onError: (String) -> Unit) {
-        val assignment = _uiState.value.dailyLesson
+        val assignment = _uiState.value.activeLesson ?: _uiState.value.dailyLesson
         if (assignment == null || assignment.chapters.isEmpty()) { onError("השיעור היומי עדיין בטעינה. נסו שוב בעוד רגע."); return }
         viewModelScope.launch {
             try {
@@ -1130,35 +1244,23 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun openDailyLesson(forceStartAtBeginning: Boolean = false) {
-        viewModelScope.launch {
-        val lesson = _uiState.value.dailyLesson ?: return@launch
-        val chapters = lesson.chapters
-        if (chapters.isEmpty()) return@launch
-        prepareLessonEntry(_uiState.value.preferences.selectedTrack)
+    fun openDailyLesson() {
+        val lesson = _uiState.value.dailyLesson ?: return
+        viewModelScope.launch { openLesson(lesson) }
+    }
 
-        val completedIds = _uiState.value.completedChapterIds
-        val latestPos = savedAnchorPosition(_uiState.value.preferences.selectedTrack)
-        
-        // Only resume if not forced to start at beginning AND selected date is actually today
-        val shouldResume = !forceStartAtBeginning
-
-        // If user was currently reading a chapter from this lesson, resume it
-        val matchingLatest = if (shouldResume && latestPos != null) {
-            chapters.firstOrNull { "${it.sectionId}_${it.chapterNumber}" == latestPos.chapterId }
-        } else null
-
-        val uncompleted = chapters.firstOrNull { ch ->
-            val chId = "${ch.sectionId}_${ch.chapterNumber}"
-            !completedIds.contains(chId)
-        }
-
-        val target = matchingLatest ?: uncompleted ?: chapters.first()
-        val chId = "${target.sectionId}_${target.chapterNumber}"
-        val targetIndex = if (target == matchingLatest && latestPos != null) latestPos.halachaIndex else -1
-        val targetOffset = if (target == matchingLatest && latestPos != null) latestPos.textOffset else 0
-        openChapter(chId, targetIndex, targetOffset)
-        }
+    /** Continues at that day's own position, or at its first chapter that is not completed yet. */
+    private suspend fun openLesson(lesson: DailyLessonResult) {
+        val ids = lesson.chapters.map { "${it.sectionId}_${it.chapterNumber}" }
+        if (ids.isEmpty()) return
+        // Claim the screen first: a preference write while the text loads must not switch the track.
+        _uiState.update { it.copy(activeLesson = lesson) }
+        observeCompletionsForDate(lesson.track, lesson.studyDate)
+        val completed = repository.getCompletionsForDate(lesson.track, lesson.studyDate).first().map { it.chapterId }.toSet()
+        _uiState.update { it.copy(completedChapterIds = completed) }
+        val saved = savedAnchorPosition(lesson.track, lesson.studyDate)?.takeIf { it.chapterId in ids }
+        openChapter(saved?.chapterId ?: ids.firstOrNull { it !in completed } ?: ids.first(),
+            saved?.halachaIndex ?: -1, saved?.textOffset ?: 0, lesson)
     }
 
     fun selectDateAndOpenLesson(date: LocalDate) {
@@ -1194,19 +1296,21 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     fun openChapter(
         chapterId: String,
         targetHalachaIndex: Int = -1,
-        targetTextOffset: Int = 0
+        targetTextOffset: Int = 0,
+        lesson: DailyLessonResult? = _uiState.value.activeLesson ?: _uiState.value.dailyLesson
     ) {
         viewModelScope.launch {
             val chapter = repository.getChapterById(chapterId)
             if (chapter == null) {
-                _uiState.update { it.copy(noticeMessage = "התוכן למסלול זה אינו זמין כעת") }
+                _uiState.update { it.copy(noticeMessage = "התוכן למסלול זה אינו זמין כעת",
+                    activeLesson = it.activeLesson.takeIf { _ -> it.activeChapter != null }) }
                 return@launch
             }
             val halachot = repository.getHalachotForChapterList(chapterId)
             val section = _uiState.value.allSections.find { it.sectionId == chapter.sectionId }
 
             // Continuous multi-chapter lesson support
-            val dailyLesson = _uiState.value.dailyLesson
+            val dailyLesson = lesson
             val isPartOfLesson = dailyLesson?.chapters?.any { "${it.sectionId}_${it.chapterNumber}" == chapterId } == true
 
             val chaptersList = mutableListOf<ReaderChapterData>()
@@ -1239,14 +1343,10 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 )
             }
 
-            val track = _uiState.value.preferences.selectedTrack
-            val savedPos = onlyForSelectedStudyDay(
-                repository.getReadingPosition(track, chapterId),
-                track
-            )
-            val anchor = readingStateManager.getSavedAnchor(track)
-                ?.takeIf { it.studyDate == selectedStudyDateKey() && it.track == track }
-            val effectiveSavedPos = savedPos ?: if (anchor != null && anchor.chapterId == chapterId) {
+            val track = lesson?.track ?: _uiState.value.preferences.selectedTrack
+            val studyDate = lesson?.studyDate ?: selectedStudyDateKey()
+            val anchor = readingStateManager.getSavedAnchor(track, studyDate)
+            val effectiveSavedPos = if (anchor != null && anchor.chapterId == chapterId) {
                 ReadingPositionEntity(
                     track = track,
                     chapterId = chapterId,
@@ -1281,26 +1381,11 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             }
 
             val targetHalachaIdx = posToUse?.halachaIndex ?: 0
-            val targetHalachaId = halachot.getOrNull(targetHalachaIdx)?.id ?: "${chapterId}_${targetHalachaIdx + 1}"
-
-            // Persist to low-level synchronous storage immediately
-            readingStateManager.saveAnchor(
-                isReaderActive = true,
-                track = track,
-                chapterId = chapterId,
-                sectionId = chapter.sectionId,
-                chapterNumber = chapter.chapterNumber,
-                halachaId = targetHalachaId,
-                halachaIndex = targetHalachaIdx,
-                scrollOffsetFraction = posToUse?.scrollOffsetFraction ?: 0f,
-                studyDate = selectedStudyDateKey(),
-                immediateCommit = true
-            )
 
             // Check completion
-            val completionFlow = repository.getCompletion(track, chapterId)
-            viewModelScope.launch {
-                completionFlow.collectLatest { completion ->
+            chapterCompletionJob?.cancel()
+            chapterCompletionJob = viewModelScope.launch {
+                repository.getCompletion(track, chapterId, studyDate).collectLatest { completion ->
                     _uiState.update { it.copy(isCurrentChapterCompleted = completion != null) }
                 }
             }
@@ -1310,6 +1395,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             val halachaLetter = HebrewNumberFormatter.toHebrewNumeral(targetHalachaIdx + 1)
             _uiState.update {
                 it.copy(
+                    activeLesson = lesson,
                     activeChapter = chapter,
                     activeSection = section,
                     activeHalachot = halachot,
@@ -1325,9 +1411,12 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun closeReader() {
         autoSaveJob?.cancel()
+        chapterCompletionJob?.cancel()
         readingStateManager.setReaderActive(false)
+        val wasOpen = _uiState.value.activeChapter != null
         _uiState.update {
             it.copy(
+                activeLesson = null,
                 activeChapter = null,
                 activeSection = null,
                 activeHalachot = emptyList(),
@@ -1335,18 +1424,14 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
                 activeReadingPosition = null
             )
         }
+        if (wasOpen) _uiState.value.dailyLesson?.let { observeCompletionsForDate(it.track, it.studyDate) }
+        afterReaderClosed()
     }
 
-    fun markAllLessonChaptersCompleted() {
-        viewModelScope.launch {
-            val chapters = _uiState.value.activeChaptersList.map { it.chapter }
-            val dateStr = _uiState.value.dailyLesson?.studyDate ?: DateTimeFormatter.ISO_LOCAL_DATE.format(_uiState.value.selectedStudyDate)
-            val track = _uiState.value.preferences.selectedTrack
-            chapters.forEach { ch ->
-                repository.setChapterCompleted(track, ch.id, dateStr)
-            }
-            completeStudy(track)
-        }
+    private fun afterReaderClosed() {
+        updateBookmarks()
+        refreshJournal()
+        checkAndUpdateCurrentDate()
     }
 
     /**
@@ -1356,8 +1441,12 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     fun onScrollPositionChanged(
         chapterId: String,
         halachaIndex: Int,
-        scrollOffsetFraction: Float
+        scrollOffsetFraction: Float,
+        lesson: DailyLessonResult? = _uiState.value.activeLesson
     ) {
+        // A late write from a lesson that is no longer on screen belongs to that lesson only.
+        if (_uiState.value.activeLesson?.let { it.track to it.studyDate } != lesson?.let { it.track to it.studyDate }) return
+        val studyDate = lesson?.studyDate ?: selectedStudyDateKey()
         val chapter = _uiState.value.activeChaptersList.find { it.chapter.id == chapterId }?.chapter
             ?: _uiState.value.activeChapter ?: return
         val halachot = _uiState.value.activeChaptersList.find { it.chapter.id == chapterId }?.halachot
@@ -1365,7 +1454,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         if (halachot.isEmpty()) return
         val safeIndex = halachaIndex.coerceIn(0, halachot.lastIndex)
         val halacha = halachot[safeIndex]
-        val track = _uiState.value.preferences.selectedTrack
+        val track = lesson?.track ?: _uiState.value.preferences.selectedTrack
 
         // Synchronous disk write of anchor to ensure survival of sudden kill
         readingStateManager.saveAnchor(
@@ -1377,8 +1466,9 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             halachaId = halacha.id,
             halachaIndex = safeIndex,
             scrollOffsetFraction = scrollOffsetFraction,
-            studyDate = selectedStudyDateKey(),
-            immediateCommit = true
+            studyDate = studyDate,
+            immediateCommit = true,
+            label = "${chapter.chapterHebrew}, הלכה ${HebrewNumberFormatter.toHebrewNumeral(safeIndex + 1, true)}"
         )
 
         updateBookmarks()
@@ -1431,8 +1521,12 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     fun saveReadingPositionImmediate(
         chapterId: String,
         halachaIndex: Int,
-        scrollOffsetFraction: Float
+        scrollOffsetFraction: Float,
+        lesson: DailyLessonResult? = _uiState.value.activeLesson
     ) {
+        // A late write from a lesson that is no longer on screen belongs to that lesson only.
+        if (_uiState.value.activeLesson?.let { it.track to it.studyDate } != lesson?.let { it.track to it.studyDate }) return
+        val studyDate = lesson?.studyDate ?: selectedStudyDateKey()
         val chapter = _uiState.value.activeChaptersList.find { it.chapter.id == chapterId }?.chapter
             ?: _uiState.value.activeChapter ?: return
         val halachot = _uiState.value.activeChaptersList.find { it.chapter.id == chapterId }?.halachot
@@ -1440,7 +1534,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         if (halachot.isEmpty()) return
         val safeIndex = halachaIndex.coerceIn(0, halachot.lastIndex)
         val halacha = halachot[safeIndex]
-        val track = _uiState.value.preferences.selectedTrack
+        val track = lesson?.track ?: _uiState.value.preferences.selectedTrack
 
         // Synchronous disk write with commit() - guaranteed before process termination
         readingStateManager.saveAnchor(
@@ -1452,8 +1546,9 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             halachaId = halacha.id,
             halachaIndex = safeIndex,
             scrollOffsetFraction = scrollOffsetFraction,
-            studyDate = selectedStudyDateKey(),
-            immediateCommit = true
+            studyDate = studyDate,
+            immediateCommit = true,
+            label = "${chapter.chapterHebrew}, הלכה ${HebrewNumberFormatter.toHebrewNumeral(safeIndex + 1, true)}"
         )
 
         updateBookmarks()
@@ -1501,16 +1596,18 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun markChapterCompleted(chapterId: String) {
         viewModelScope.launch {
-            val track = _uiState.value.preferences.selectedTrack
-            val studyDate = _uiState.value.dailyLesson?.studyDate ?: LocalDate.now().toString()
+            val lesson = _uiState.value.activeLesson ?: _uiState.value.dailyLesson ?: return@launch
+            val track = lesson.track
+            val studyDate = lesson.studyDate
             val previous = repository.getCompletionsForDate(track, studyDate).first()
             if (previous.any { it.chapterId == chapterId }) {
-                repository.removeChapterCompletion(track, chapterId)
+                repository.removeChapterCompletion(track, chapterId, studyDate)
             } else {
                 repository.setChapterCompleted(track, chapterId, studyDate)
+                history.markStarted(track, studyDate)
             }
             val completed = repository.getCompletionsForDate(track, studyDate).first().map { it.chapterId }.toSet()
-            val lessonChapters = _uiState.value.dailyLesson?.chapters.orEmpty()
+            val lessonChapters = lesson.chapters
             readingStateManager.setCompleted(track, studyDate, lessonChapters.isNotEmpty() &&
                 lessonChapters.all { "${it.sectionId}_${it.chapterNumber}" in completed })
             updateBookmarks()
@@ -1641,6 +1738,3 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update { it.copy(noticeMessage = null) }
     }
 }
-
-// Shares UserPreferences.completedAliyot with the Chumash, which stores "<parasha>-<aliya>".
-private const val SHNAYIM_MIKRA_KEY_PREFIX = "sm:"

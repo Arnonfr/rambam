@@ -198,7 +198,7 @@ class MainActivity : ComponentActivity() {
                 uiState.isTanyaReaderOpen -> ReaderDisplayStudy.TANYA
                 uiState.isHayomYomReaderOpen -> ReaderDisplayStudy.HAYOM_YOM
                 uiState.isMitzvahReaderOpen && uiState.dailyMitzvahAssignment != null -> ReaderDisplayStudy.MITZVOT
-                uiState.activeChapter != null -> if ((uiState.dailyLesson?.track ?: uiState.preferences.selectedTrack) == "three")
+                uiState.activeChapter != null -> if ((uiState.activeLesson?.track ?: uiState.dailyLesson?.track ?: uiState.preferences.selectedTrack) == "three")
                     ReaderDisplayStudy.RAMBAM_THREE else ReaderDisplayStudy.RAMBAM_ONE
                 else -> null
             }
@@ -319,6 +319,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         } else if (uiState.isChumashReaderOpen) {
+                            // Callbacks keep the lesson they were created for, so a late save never lands on another day.
+                            val lesson = uiState.dailyChumash
                             BackHandler(enabled = true) {
                                 viewModel.closeChumashReader()
                             }
@@ -332,12 +334,12 @@ class MainActivity : ComponentActivity() {
                                 onTorahTextModeChange = { viewModel.setTorahTextMode(it, readerStudy) },
                                 onNikudToggle = { viewModel.toggleShowNikud(it, readerStudy) },
                                 onChangeFontSize = { viewModel.setFontSize(it, readerStudy) },
-                                onToggleAliyaCompletion = { parasha, aliyaIdx ->
-                                    viewModel.toggleChumashAliyaCompleted(parasha, aliyaIdx)
+                                onToggleAliyaCompletion = { _, aliyaIdx ->
+                                    lesson?.let { viewModel.toggleChumashAliyaCompleted(it, aliyaIdx) }
                                 },
                                 onBack = { viewModel.closeChumashReader() },
                                 onSavePosition = { verse, aliya ->
-                                    viewModel.saveChumashPosition(verse, aliya)
+                                    lesson?.let { viewModel.saveChumashPosition(verse, aliya, it) }
                                 },
                                 savedPosition = uiState.latestChumashPosition,
                                 hebrewDateText = uiState.dailyLesson?.hebrewDate ?: "",
@@ -350,6 +352,7 @@ class MainActivity : ComponentActivity() {
                                 onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) }
                             )
                         } else if (uiState.isShnayimMikraReaderOpen) {
+                            val lesson = uiState.dailyShnayimMikra
                             BackHandler(enabled = true) {
                                 viewModel.closeShnayimMikraReader()
                             }
@@ -362,12 +365,12 @@ class MainActivity : ComponentActivity() {
                                 onSelectAliya = { viewModel.selectShnayimMikraAliya(it) },
                                 onTorahTextModeChange = { viewModel.setTorahTextMode(it, readerStudy) },
                                 onChangeFontSize = { viewModel.setFontSize(it, readerStudy) },
-                                onToggleAliyaCompletion = { parasha, aliyaIdx ->
-                                    viewModel.toggleShnayimMikraAliyaCompleted(parasha, aliyaIdx)
+                                onToggleAliyaCompletion = { _, aliyaIdx ->
+                                    lesson?.let { viewModel.toggleShnayimMikraAliyaCompleted(it, aliyaIdx) }
                                 },
                                 onBack = { viewModel.closeShnayimMikraReader() },
                                 onSavePosition = { verse, aliya ->
-                                    viewModel.saveShnayimMikraPosition(verse, aliya)
+                                    lesson?.let { viewModel.saveShnayimMikraPosition(verse, aliya, it) }
                                 },
                                 savedPosition = uiState.latestShnayimMikraPosition,
                                 hebrewDateText = uiState.dailyLesson?.hebrewDate ?: "",
@@ -382,13 +385,14 @@ class MainActivity : ComponentActivity() {
                                 shnayimMikra = true
                             )
                         } else if (uiState.isTehillimReaderOpen) {
+                            val lesson = uiState.dailyTehillim
                             BackHandler(enabled = true) {
                                 viewModel.openTehillimReader(false)
                             }
                             TehillimReaderScreen(
                                 onOpenPersonalPsalms = { personalManagement = false; personalOpen = true },
                                 onSaveCompletion = { viewModel.saveStudyCompletion(it) },
-                                onCompleted = { viewModel.completeStudy("tehillim") },
+                                onCompleted = { lesson?.let { viewModel.completeStudy("tehillim", it.date) } },
                                 lesson = uiState.dailyTehillim,
                                 isLoading = uiState.isTehillimLoading,
                                 onBack = { viewModel.openTehillimReader(false) },
@@ -403,7 +407,7 @@ class MainActivity : ComponentActivity() {
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
                                 onOpenDatePicker = { viewModel.setShowDatePicker(true) },
-                                onSavePosition = { verse, chapter -> viewModel.saveTehillimPosition(verse, chapter) },
+                                onSavePosition = { verse, chapter -> lesson?.let { viewModel.saveTehillimPosition(verse, chapter, it.date) } },
                                 savedPosition = uiState.latestTehillimPosition
                             )
                         } else if (uiState.isTanyaReaderOpen) {
@@ -454,20 +458,21 @@ class MainActivity : ComponentActivity() {
                                 onSavePosition = { section, lesson -> viewModel.saveHayomYomPosition(section, lesson) }
                             )
                         } else if (uiState.isMitzvahReaderOpen && uiState.dailyMitzvahAssignment != null) {
+                            val mitzvahDate = uiState.dailyMitzvahAssignment!!.studyDate.toString()
                             BackHandler(enabled = true) {
                                 viewModel.openMitzvahReader(false)
                             }
                             MitzvahReaderScreen(
                                 onSaveCompletion = { viewModel.saveStudyCompletion(it) },
-                                onCompleted = { viewModel.completeStudy("mitzvot") },
+                                onCompleted = { viewModel.completeStudy("mitzvot", mitzvahDate) },
                                 assignment = uiState.dailyMitzvahAssignment!!,
                                 entries = uiState.dailyMitzvahEntries,
                                 preferences = readerPreferences,
                                 hebrewDateText = uiState.dailyLesson?.hebrewDate ?: "",
                                 savedAnchor = uiState.savedMitzvahAnchor,
                                 onBack = { viewModel.openMitzvahReader(false) },
-                                onSavePosition = { index, blockId, sectionId ->
-                                    viewModel.saveMitzvahPosition(index, blockId, sectionId)
+                                onSavePosition = { index, blockId, sectionId, label ->
+                                    viewModel.saveMitzvahPosition(index, blockId, sectionId, mitzvahDate, label)
                                 },
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) },
@@ -480,15 +485,16 @@ class MainActivity : ComponentActivity() {
                                 onKeepScreenOnChange = { viewModel.setKeepScreenOn(it, readerStudy) }
                             )
                         } else if (uiState.activeChapter != null) {
-                            val audioTrack = uiState.dailyLesson?.track ?: "one"
-                            val selectedAudioState = if (speechState.active && speechState.lessonId?.startsWith("rambam-${uiState.dailyLesson?.studyDate}-$audioTrack-") != true)
+                            val rambamLesson = uiState.activeLesson ?: uiState.dailyLesson
+                            val audioTrack = rambamLesson?.track ?: "one"
+                            val selectedAudioState = if (speechState.active && speechState.lessonId?.startsWith("rambam-${rambamLesson?.studyDate}-$audioTrack-") != true)
                                 com.example.data.speech.DailySpeechState() else speechState
                             ReaderScreen(
                                 audioPlaying = speechState.playing,
                                 audioLoading = speechState.preparing && !speechState.paused,
                                 audioControls = {
                                     com.example.ui.components.DailySpeechControls(selectedAudioState,
-                                        uiState.dailyLesson?.hebrewDate.orEmpty(), uiState.dailyLesson?.track ?: "one",
+                                        rambamLesson?.hebrewDate.orEmpty(), rambamLesson?.track ?: "one",
                                         onStart={ speechViewModel.prepare(viewModel::prepareRecordedListening) },
                                         onSeek=speechViewModel::seek,
                                         onAction={ action ->
@@ -503,16 +509,16 @@ class MainActivity : ComponentActivity() {
                                 activeChaptersList = uiState.activeChaptersList,
                                 savedPosition = uiState.activeReadingPosition,
                                 isCompleted = uiState.isCurrentChapterCompleted,
-                                preferences = readerPreferences,
-                                dailyLesson = uiState.dailyLesson,
+                                preferences = readerPreferences.copy(selectedTrack = rambamLesson?.track ?: readerPreferences.selectedTrack),
+                                dailyLesson = rambamLesson,
                                 completedChapterIds = uiState.completedChapterIds,
                                 onOpenChapter = { chId -> viewModel.openChapter(chId) },
                                 onSaveImmediate = { chapterId, index, fraction ->
-                                    viewModel.saveReadingPositionImmediate(chapterId, index, fraction)
+                                    viewModel.saveReadingPositionImmediate(chapterId, index, fraction, rambamLesson)
                                 },
                                 onBack = { viewModel.closeReader() },
                                 onScrollChanged = { chapterId, index, fraction ->
-                                    viewModel.onScrollPositionChanged(chapterId, index, fraction)
+                                    viewModel.onScrollPositionChanged(chapterId, index, fraction, rambamLesson)
                                 },
                                 onMarkCompleted = { chId ->
                                     viewModel.markChapterCompleted(chId)
@@ -532,8 +538,21 @@ class MainActivity : ComponentActivity() {
                                 onNextDay = { viewModel.stepSelectedDate(1) },
                                 onPrevDay = { viewModel.stepSelectedDate(-1) }
                             )
+                        } else if (uiState.journal != null) {
+                            com.example.ui.screens.StudyJournalScreen(
+                                state = uiState.journal!!,
+                                today = uiState.effectiveToday,
+                                onBack = viewModel::closeJournal,
+                                onSelectDate = viewModel::selectJournalDate,
+                                onStepMonth = viewModel::stepJournalMonth,
+                                onOpenStudy = viewModel::openJournalStudy,
+                                onToggleStudy = viewModel::toggleJournalStudy,
+                                onCompleteDay = viewModel::completeJournalDay,
+                                onUndo = viewModel::undoJournalChange
+                            )
                         } else {
                             HomeScreen(
+                                onOpenJournal = { date -> viewModel.openJournal(date ?: uiState.selectedStudyDate) },
                                 siddurAgenda = if (uiState.selectedTab == com.example.ui.HomeTab.PRAYERS)
                                     com.example.data.siddur.siddurAgenda(zmanimDisplayDate, zmanimNow, zmanimDay)
                                 else emptyList(),

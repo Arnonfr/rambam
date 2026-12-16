@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -42,8 +43,8 @@ interface RambamDao {
     @Query("DELETE FROM reading_positions WHERE track = :track")
     suspend fun clearReadingPositions(track: String)
 
-    @Query("SELECT * FROM chapter_completions WHERE track = :track AND chapterId = :chapterId LIMIT 1")
-    fun getCompletion(track: String, chapterId: String): Flow<ChapterCompletionEntity?>
+    @Query("SELECT * FROM chapter_completions WHERE track = :track AND chapterId = :chapterId AND studyDate = :studyDate LIMIT 1")
+    fun getCompletion(track: String, chapterId: String, studyDate: String): Flow<ChapterCompletionEntity?>
 
     @Query("SELECT * FROM chapter_completions WHERE track = :track AND studyDate = :studyDate")
     fun getCompletionsForDate(track: String, studyDate: String): Flow<List<ChapterCompletionEntity>>
@@ -51,8 +52,24 @@ interface RambamDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun setChapterCompleted(completion: ChapterCompletionEntity)
 
-    @Query("DELETE FROM chapter_completions WHERE track = :track AND chapterId = :chapterId")
-    suspend fun removeChapterCompletion(track: String, chapterId: String)
+    @Query("DELETE FROM chapter_completions WHERE track = :track AND chapterId = :chapterId AND studyDate = :studyDate")
+    suspend fun removeChapterCompletion(track: String, chapterId: String, studyDate: String)
+
+    @Query("SELECT * FROM chapter_completions")
+    suspend fun getAllCompletions(): List<ChapterCompletionEntity>
+
+    @Query("SELECT * FROM chapter_completions WHERE track = :track AND studyDate = :studyDate")
+    suspend fun getCompletionsForDateList(track: String, studyDate: String): List<ChapterCompletionEntity>
+
+    @Query("DELETE FROM chapter_completions WHERE track = :track AND studyDate = :studyDate")
+    suspend fun clearCompletionsForDate(track: String, studyDate: String)
+
+    /** Replaces the completed chapters of one day as a single step. */
+    @Transaction
+    suspend fun replaceCompletionsForDate(track: String, studyDate: String, completions: List<ChapterCompletionEntity>) {
+        clearCompletionsForDate(track, studyDate)
+        completions.forEach { setChapterCompleted(it) }
+    }
 
     @Query("SELECT COUNT(*) FROM halachot")
     suspend fun getHalachotCount(): Int

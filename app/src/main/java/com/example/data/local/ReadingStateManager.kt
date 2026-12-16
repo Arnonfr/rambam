@@ -24,6 +24,7 @@ data class SavedReadingAnchor(
  */
 class ReadingStateManager(context: Context) {
     private val reviewEngagement=com.example.data.reviews.ReviewEngagement(context.applicationContext)
+    private val history = StudyHistoryStore.get(context)
     private val prefs: SharedPreferences =
         context.getSharedPreferences("rambam_reading_anchor", Context.MODE_PRIVATE)
 
@@ -50,8 +51,11 @@ class ReadingStateManager(context: Context) {
         halachaIndex: Int,
         scrollOffsetFraction: Float,
         studyDate: String,
-        immediateCommit: Boolean = true
+        immediateCommit: Boolean = true,
+        label: String = ""
     ) {
+        history.savePosition(SavedReadingAnchor(isReaderActive, track, chapterId, sectionId, chapterNumber,
+            halachaId, halachaIndex, scrollOffsetFraction, studyDate, System.currentTimeMillis()), label)
         val editor = prefs.edit()
             .putBoolean(KEY_IS_READER_ACTIVE, isReaderActive)
             .putString(KEY_TRACK, track)
@@ -122,6 +126,10 @@ class ReadingStateManager(context: Context) {
         )
     }
 
+    /** The position of one specific day. Reading another day never replaces it. */
+    fun getSavedAnchor(track: String, studyDate: String): SavedReadingAnchor? =
+        history.record(track, studyDate)?.position
+
     fun getStudyDate(track: String): String? =
         prefs.getString("${KEY_STUDY_DATE}_$track", null)
 
@@ -130,33 +138,16 @@ class ReadingStateManager(context: Context) {
 
     fun clear() {
         prefs.edit().clear().commit()
-    }
-
-    fun clearTrack(track: String) {
-        val editor = prefs.edit()
-        listOf(KEY_IS_READER_ACTIVE, KEY_TRACK, KEY_CHAPTER_ID, KEY_SECTION_ID,
-            KEY_CHAPTER_NUMBER, KEY_HALACHA_ID, KEY_HALACHA_INDEX, KEY_OFFSET_FRACTION,
-            KEY_UPDATED_AT, KEY_STUDY_DATE).forEach { editor.remove(key(it, track)) }
-        editor.remove("completed_$track")
-        if (prefs.getString(KEY_TRACK, null) == track) {
-            listOf(KEY_IS_READER_ACTIVE, KEY_TRACK, KEY_CHAPTER_ID, KEY_SECTION_ID,
-                KEY_CHAPTER_NUMBER, KEY_HALACHA_ID, KEY_HALACHA_INDEX, KEY_OFFSET_FRACTION,
-                KEY_UPDATED_AT, KEY_STUDY_DATE).forEach { editor.remove(it) }
-        }
-        editor.commit()
+        history.clearStudyDays()
     }
 
     fun setCompleted(track: String, date: String, completed: Boolean = true) {
         val newlyCompleted=completed && !isCompleted(track,date)
-        prefs.edit().putString("completed_$track", if (completed) date else "").commit()
+        history.setCompleted(track, date, completed)
         if(newlyCompleted) reviewEngagement.completed(track,date)
     }
 
-    fun isCompleted(track: String, date: String): Boolean =
-        prefs.getString("completed_$track", null) == date
-
-    fun completedDate(track: String): String? =
-        prefs.getString("completed_$track", null)?.takeIf { it.isNotBlank() }
+    fun isCompleted(track: String, date: String): Boolean = history.record(track, date)?.isCompleted == true
 
     private fun key(base: String, track: String): String = "${base}_$track"
 }

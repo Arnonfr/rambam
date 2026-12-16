@@ -50,6 +50,9 @@ import com.example.ui.components.StudyTextBlock
 import com.example.ui.components.TehillimScopeToggle
 import com.example.ui.components.endOfLessonPull
 import com.example.ui.components.rememberReaderViewportState
+import com.example.ui.components.rememberReaderStop
+import com.example.ui.components.RecordReadingStart
+import com.example.ui.components.StoppedHereBadge
 import com.example.ui.components.rememberEndOfLessonPullState
 import com.example.ui.theme.*
 import com.example.ui.util.HebrewTextNormalizer
@@ -184,6 +187,9 @@ fun TehillimReaderScreen(
     val listState = rememberReaderViewportState("tehillim_${activeTab.name}", lesson.date.toString(),
         listOf("tehillim_intro_card") + (if (introCount > 1) listOf("tehillim_elul_desc") else emptyList()) + flatRows.map { it.key },
         if (activeTab == TehillimTab.DAILY && fallbackIndex >= 0) fallbackIndex + introCount else 0)
+    val stopKey = if (activeTab != TehillimTab.DAILY) null else rememberReaderStop("tehillim", lesson.date, "tehillim_${activeTab.name}",
+        flatRows.map { it.key }, flatRows.filterIsInstance<TehillimUiRow.VerseRow>().map { it.key }, fallbackIndex)
+    if (activeTab == TehillimTab.DAILY) RecordReadingStart(listState, "tehillim", lesson.date, flatRows.isNotEmpty())
     val completionPullState = rememberEndOfLessonPullState(
         key = lesson.date to activeTab,
         canScrollForward = { listState.canScrollForward },
@@ -409,7 +415,8 @@ fun TehillimReaderScreen(
                                 fontFamily = activeFontFamily,
                                 textColor = textColor,
                                 fontSizeSp = preferences.fontSizeSp,
-                                isReadingAnchor = false,
+                                isReadingAnchor = row.key == stopKey,
+                                anchorColor = Color(0xFF9FDEEF),
                                 modifier = Modifier.padding(bottom = 18.dp),
                                 testTag = "tehillim_verse_${row.chapter.chapterNumber}_${row.verse.verseNumber}"
                             )
@@ -429,6 +436,8 @@ fun TehillimReaderScreen(
                     onOpenPersonalPsalms?.let { TehillimScopeToggle(personal = false, preferences.readerTheme, it) }
                 }
             )
+
+            StoppedHereBadge(listState, if (stopKey == null) -1 else flatRows.indexOfFirst { it.key == stopKey } + introCount, Color(0xFF9FDEEF), Modifier.align(Alignment.TopStart))
 
             ManualStudyCompletionControls(manualCompletion, listState, completionRows,
                 track = "tehillim", studyDate = lesson.date, dateLabel = hebrewDateText,

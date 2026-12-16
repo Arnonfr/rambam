@@ -17,31 +17,20 @@ data class ContentReadingAnchor(
 
 /** Stores one independent, date-scoped anchor for every study/prayer content type. */
 class ContentReadingAnchorManager(context: Context) {
-    private val prefs = context.getSharedPreferences("content_reading_anchors_v2", Context.MODE_PRIVATE)
+    private val history = StudyHistoryStore.get(context)
 
-    fun save(anchor: ContentReadingAnchor) {
-        prefs.edit().putString(key(anchor.contentId), anchor.toJson().toString()).commit()
-    }
+    fun save(anchor: ContentReadingAnchor) =
+        history.saveAnchor(anchor.contentId, anchor.assignmentDate, anchor.toJson().toString(), anchor.updatedAt)
 
-    fun get(contentId: String, assignmentDate: String): ContentReadingAnchor? {
-        return getLatest(contentId)?.takeIf { it.assignmentDate == assignmentDate }
-    }
+    fun get(contentId: String, assignmentDate: String): ContentReadingAnchor? = history.anchor(contentId, assignmentDate).parse()
 
-    fun getLatest(contentId: String): ContentReadingAnchor? {
-        val raw = prefs.getString(key(contentId), null) ?: return null
-        return runCatching { JSONObject(raw).toAnchor() }
-            .getOrNull()
-    }
+    fun getLatest(contentId: String): ContentReadingAnchor? = history.latestAnchor(contentId).parse()
 
-    fun clear(contentId: String) {
-        prefs.edit().remove(key(contentId)).commit()
-    }
+    fun clear(contentId: String) = history.clearAnchors(contentId)
 
-    fun clearAll() {
-        prefs.edit().clear().commit()
-    }
+    fun clearAll() = history.clearAnchors()
 
-    private fun key(contentId: String) = "anchor_${contentId.replace(Regex("[^A-Za-z0-9_-]"), "_")}" 
+    private fun String?.parse(): ContentReadingAnchor? = this?.let { raw -> runCatching { JSONObject(raw).toAnchor() }.getOrNull() }
 
     private fun ContentReadingAnchor.toJson() = JSONObject()
         .put("contentId", contentId)

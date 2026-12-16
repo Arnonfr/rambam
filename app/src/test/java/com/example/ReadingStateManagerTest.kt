@@ -57,6 +57,18 @@ class ReadingStateManagerTest {
         assertNull(manager.getSavedAnchor("one"))
     }
 
+    @Test
+    fun `completing or undoing one day never changes another day`() {
+        manager.setCompleted("tanya", "2026-12-13")
+        manager.setCompleted("tanya", "2026-12-14")
+        org.junit.Assert.assertTrue(manager.isCompleted("tanya", "2026-12-14"))
+        org.junit.Assert.assertTrue(manager.isCompleted("tanya", "2026-12-13"))
+
+        manager.setCompleted("tanya", "2026-12-14", false)
+        org.junit.Assert.assertTrue(manager.isCompleted("tanya", "2026-12-13"))
+        org.junit.Assert.assertFalse(manager.isCompleted("tanya", "2026-12-14"))
+    }
+
     private fun save(track: String, chapterId: String, chapterNumber: Int, index: Int) {
         manager.saveAnchor(
             isReaderActive = true,
@@ -71,26 +83,26 @@ class ReadingStateManagerTest {
         )
     }
 
-    @Test fun `previous date survives reopening storage until that track is explicitly replaced`() {
+    @Test fun `previous date survives reopening storage and stays when another day is read`() {
         save("tanya", "Iggeret 23", 0, 6)
         save("tehillim", "chapter_104", 104, 12)
         val reopened = ReadingStateManager(ApplicationProvider.getApplicationContext<Context>())
         assertEquals("2026-09-26", reopened.getSavedAnchor("tehillim")!!.studyDate)
         org.junit.Assert.assertFalse(reopened.isStudyDateCurrent("tehillim", "2026-09-28"))
         assertEquals(12, reopened.getSavedAnchor("tehillim")!!.halachaIndex)
-        reopened.clearTrack("tehillim")
-        assertNull(reopened.getSavedAnchor("tehillim"))
-        assertNull(reopened.getSavedAnchor())
+        reopened.saveAnchor(true, "tehillim", "chapter_108", "tehillim", 108, "verse_1", 1, 0f, "2026-09-28")
+        assertEquals(12, reopened.getSavedAnchor("tehillim", "2026-09-26")!!.halachaIndex)
+        assertEquals(1, reopened.getSavedAnchor("tehillim", "2026-09-28")!!.halachaIndex)
         assertEquals(6, reopened.getSavedAnchor("tanya")!!.halachaIndex)
     }
 
-    @Test fun `completion belongs to track and date and is cleared for a new lesson`() {
+    @Test fun `completion belongs to track and date and survives a new lesson`() {
         save("one", "rambam_2", 2, 3)
         manager.setCompleted("one", "2026-09-26")
         org.junit.Assert.assertTrue(manager.isCompleted("one", "2026-09-26"))
         org.junit.Assert.assertFalse(manager.isCompleted("one", "2026-09-27"))
-        manager.clearTrack("one")
-        org.junit.Assert.assertFalse(manager.isCompleted("one", "2026-09-26"))
+        manager.saveAnchor(true, "one", "rambam_3", "section", 3, "item_0", 0, 0f, "2026-09-27")
+        org.junit.Assert.assertTrue(manager.isCompleted("one", "2026-09-26"))
     }
 
     private fun assertAnchor(track: String, chapterId: String, chapterNumber: Int, index: Int) {

@@ -91,6 +91,12 @@ jobs:
           --tests com.example.DailySpeechControlsTest
           --tests com.example.TanyaAvailableLessonsTest
           --tests com.example.TanyaCycleStartTest
+          --tests com.example.ReadingStateManagerTest
+          --tests com.example.ContentReadingAnchorManagerTest
+          --tests com.example.ReaderViewportTest
+          --tests com.example.StudyHistoryTest
+          --tests com.example.StudyJournalFlowTest
+          --tests com.example.StudyJournalScreenTest
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --console=plain
       - name: Save the verified APK

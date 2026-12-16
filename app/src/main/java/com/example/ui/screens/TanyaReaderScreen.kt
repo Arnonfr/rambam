@@ -132,6 +132,13 @@ fun TanyaReaderScreen(
             }
         }
     }
+    val firstTextIndex = if (mappedPrint) printLines.indexOfFirst { com.example.domain.tanya.VerifiedTanyaPrint.hasDailyWords(it) } + 1 else 1
+    // Frozen for the visit, also when the screen is recreated.
+    val stopIndex = rememberSaveable(lesson?.date, anchorContentId) {
+        val partial = lesson != null && com.example.data.local.StudyHistoryStore.get(context).record(contentId, lesson.date)?.isPartial == true
+        val index = entryAnchor?.blockIndex ?: savedPosition?.halachaIndex?.plus(1)?.takeUnless { mappedPrint } ?: -1
+        if (partial && (index > firstTextIndex || (index == firstTextIndex && (entryAnchor?.textOffset ?: 0) > 0))) index else -1
+    }
     DisposableEffect(preferences.keepScreenOn) {
         val window = (context as? Activity)?.window
         if (preferences.keepScreenOn) {
@@ -245,6 +252,8 @@ fun TanyaReaderScreen(
         }
     }
 
+    com.example.ui.components.RecordReadingStart(listState, contentId, lesson.date, hasScrolledToSavedPosition)
+
     fun activeSectionAt(visibleIndex: Int): TanyaSection? =
         sections.getOrNull(if (mappedPrint) (printLines.getOrNull((visibleIndex - 1).coerceAtLeast(0))?.section ?: 1) - 1
             else (visibleIndex - 1).coerceAtLeast(0))
@@ -338,7 +347,7 @@ fun TanyaReaderScreen(
                             line = line, textColor = textColor, pageColor = backgroundColor,
                             first = idx == 0 || printLines[idx - 1].page != line.page,
                             last = idx == printLines.lastIndex || printLines[idx + 1].page != line.page,
-                            showAnchor = idx + 1 == entryAnchor?.blockIndex
+                            showAnchor = idx + 1 == stopIndex
                         )
                     }
                 } else {
@@ -356,7 +365,8 @@ fun TanyaReaderScreen(
                         fontFamily = activeFontFamily,
                         textColor = textColor,
                         fontSizeSp = preferences.fontSizeSp,
-                        isReadingAnchor = section.sectionIndex == (entryAnchor?.blockIndex ?: resumePosition?.halachaIndex?.plus(1)),
+                        isReadingAnchor = sectionIndex + 1 == stopIndex,
+                        anchorColor = if (allowPrintLayout) Color(0xFFEA78D5) else Color(0xFFB8ACF4),
                         modifier = Modifier.padding(bottom = 18.dp),
                         testTag = "tanya_section_${section.sectionIndex}"
                     )
@@ -393,6 +403,9 @@ fun TanyaReaderScreen(
                     }
                 }
             }
+
+            com.example.ui.components.StoppedHereBadge(listState, stopIndex,
+                if (allowPrintLayout) Color(0xFFEA78D5) else Color(0xFFB8ACF4), Modifier.align(Alignment.TopStart))
 
             ManualStudyCompletionControls(manualCompletion, listState, completionRows,
                 track = contentId, studyDate = lesson.date, dateLabel = lesson.hebrewDate, title = readerTitle,

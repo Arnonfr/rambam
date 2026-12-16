@@ -40,9 +40,6 @@ object WidgetLaunch {
  */
 suspend fun DailyRambamViewModel.openFromWidget(study: WidgetStudy) {
     if (!awaitState(INITIAL_LOAD_TIMEOUT_MS) { !it.isLoading }) return
-    checkAndUpdateCurrentDate()
-    if (uiState.value.selectedStudyDate != uiState.value.effectiveToday) returnToToday()
-
     closeStudyCompletion()
     closeReader()
     closeChumashReader()
@@ -52,6 +49,11 @@ suspend fun DailyRambamViewModel.openFromWidget(study: WidgetStudy) {
     openMitzvahReader(false)
     setShowSettings(false)
     setShowDatePicker(false)
+    closeJournal()
+    // The date can move only once no lesson is open.
+    uiState.first { !it.isReaderOpen }
+    checkAndUpdateCurrentDate()
+    if (uiState.value.selectedStudyDate != uiState.value.effectiveToday) returnToToday()
 
     val today = uiState.value.effectiveToday
     when (study) {

@@ -49,6 +49,7 @@ fun StudyTextBlock(
     textColor: Color = MaterialTheme.colorScheme.onBackground,
     fontSizeSp: Float? = null,
     isReadingAnchor: Boolean = false,
+    anchorColor: Color = Color(0xFF69C8F2),
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     onTextTop: (Float) -> Unit = {},
     testTag: String = "",
@@ -88,18 +89,7 @@ fun StudyTextBlock(
             .then(if (testTag.isNotBlank()) Modifier.testTag(testTag) else Modifier)
     ) {
         if (isReadingAnchor) {
-            Text(
-                text = "כאן עצרת בפעם הקודמת",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF2799CC),
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-            androidx.compose.material3.HorizontalDivider(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
-                thickness = 3.dp,
-                color = Color(0xFF69C8F2)
-            )
+            StoppedHereStrip(anchorColor, textColor = textColor)
         }
         Text(
             text = markedText,

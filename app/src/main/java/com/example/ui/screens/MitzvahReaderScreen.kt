@@ -58,7 +58,7 @@ fun MitzvahReaderScreen(
     savedAnchor: ContentReadingAnchor?,
     onBack: () -> Unit,
     onCompleted: () -> Unit = {},
-    onSavePosition: (blockIndex: Int, blockId: String, sectionId: String) -> Unit,
+    onSavePosition: (blockIndex: Int, blockId: String, sectionId: String, label: String) -> Unit,
     onNextDay: () -> Unit,
     onPrevDay: () -> Unit,
     onOpenDatePicker: () -> Unit,
@@ -112,6 +112,9 @@ fun MitzvahReaderScreen(
     val listState = rememberReaderViewportState("mitzvot", assignment.studyDate.toString(),
         listOf("mitzvah_intro") + blocks.map { it.id },
         resumeAnchor?.blockIndex?.let { (it + 1).coerceIn(0, blocks.size) } ?: 0)
+    val stopKey = rememberReaderStop("mitzvot", assignment.studyDate.toString(), "mitzvot", blocks.map { it.id },
+        blocks.filterNot { it.isHeading }.map { it.id }, resumeAnchor?.blockIndex ?: -1)
+    RecordReadingStart(listState, "mitzvot", assignment.studyDate.toString(), blocks.isNotEmpty())
     var showTypographySheet by remember { mutableStateOf(false) }
     val restored = blocks.isNotEmpty()
 
@@ -128,7 +131,7 @@ fun MitzvahReaderScreen(
         if (!restored) return
         val index = readableBlockIndex(listState.firstVisibleItemIndex) ?: return
         val block = blocks[index]
-        onSavePosition(index, block.id, block.sectionId)
+        onSavePosition(index, block.id, block.sectionId, block.title)
     }
 
     LaunchedEffect(listState, restored, blocks) {
@@ -137,12 +140,17 @@ fun MitzvahReaderScreen(
             .collectLatest { visible ->
                 delay(250)
                 val index = readableBlockIndex(visible) ?: return@collectLatest
-                blocks.getOrNull(index)?.let { onSavePosition(index, it.id, it.sectionId) }
+                blocks.getOrNull(index)?.let { onSavePosition(index, it.id, it.sectionId, it.title) }
             }
     }
 
-    DisposableEffect(assignment.studyDate, blocks, restored) {
-        onDispose { saveVisibleBlock() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(assignment.studyDate, blocks, restored, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) saveVisibleBlock()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); saveVisibleBlock() }
     }
 
     val manualCompletion = rememberManualStudyCompletionState(assignment.studyDate)
@@ -206,7 +214,8 @@ fun MitzvahReaderScreen(
                             preferences = preferences,
                             fontFamily = activeFont,
                             textColor = foreground,
-                            isReadingAnchor = false,
+                            isReadingAnchor = block.id == stopKey,
+                            anchorColor = accent,
                             modifier = Modifier.padding(bottom = 18.dp),
                             testTag = "mitzvah_block_$index"
                         )
@@ -222,6 +231,8 @@ fun MitzvahReaderScreen(
                 readerTheme = preferences.readerTheme,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
+            StoppedHereBadge(listState, if (stopKey == null) -1 else blocks.indexOfFirst { it.id == stopKey } + 1, accent, Modifier.align(Alignment.TopStart))
+
             ManualStudyCompletionControls(manualCompletion, listState, completionRows,
                 track = "mitzvot", studyDate = assignment.studyDate.toString(), dateLabel = hebrewDateText,
                 title = "ספר המצוות", onSave = onSaveCompletion)

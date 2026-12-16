@@ -51,8 +51,8 @@ class RambamRepository(
         rambamDao.saveReadingPosition(position)
     }
 
-    fun getCompletion(track: String, chapterId: String): Flow<ChapterCompletionEntity?> {
-        return rambamDao.getCompletion(track, chapterId)
+    fun getCompletion(track: String, chapterId: String, studyDate: String): Flow<ChapterCompletionEntity?> {
+        return rambamDao.getCompletion(track, chapterId, studyDate)
     }
 
     fun getCompletionsForDate(track: String, studyDate: String): Flow<List<ChapterCompletionEntity>> {
@@ -70,8 +70,8 @@ class RambamRepository(
         )
     }
 
-    suspend fun removeChapterCompletion(track: String, chapterId: String) {
-        rambamDao.removeChapterCompletion(track, chapterId)
+    suspend fun removeChapterCompletion(track: String, chapterId: String, studyDate: String) {
+        rambamDao.removeChapterCompletion(track, chapterId, studyDate)
     }
 
     fun getDailyLesson(

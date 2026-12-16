@@ -55,6 +55,9 @@ import com.example.ui.components.ShnayimMikraScopeToggle
 import com.example.ui.util.TorahTextMode
 import com.example.ui.components.endOfLessonPull
 import com.example.ui.components.rememberReaderViewportState
+import com.example.ui.components.rememberReaderStop
+import com.example.ui.components.RecordReadingStart
+import com.example.ui.components.StoppedHereBadge
 import com.example.ui.components.rememberEndOfLessonPullState
 import com.example.ui.theme.*
 import com.example.ui.util.HebrewNumberFormatter
@@ -214,6 +217,9 @@ fun ChumashReaderScreen(
     }
     val listState = rememberReaderViewportState("${track}_$selectedAliyaIndex", chumashLesson?.date.toString(),
         flatRows.map { it.key }, fallbackIndex.coerceAtLeast(0))
+    val stopKey = rememberReaderStop(track, chumashLesson?.date.orEmpty(), "${track}_$selectedAliyaIndex",
+        flatRows.map { it.key }, flatRows.filterIsInstance<ChumashUiRow.VerseRow>().map { it.key }, resumeIndex)
+    RecordReadingStart(listState, track, chumashLesson?.date.orEmpty(), flatRows.isNotEmpty())
     val completionPullState = rememberEndOfLessonPullState(
         key = chumashLesson?.date?.toString() to selectedAliyaIndex,
         canScrollForward = { listState.canScrollForward },
@@ -415,6 +421,7 @@ fun ChumashReaderScreen(
                                     verse = row.verse,
                                     verseText = verseText,
                                     targumText = remember(row.verse, textMode) { textMode.commentary(row.verse.targum) },
+                                    stoppedHere = row.key == stopKey,
                                     repeatAsParashaEnd = row.aliya.aliyaIndex == 7 && row.indexInAliya == row.totalInAliya - 1,
                                     preferences = preferences,
                                     fontFamily = activeFontFamily,
@@ -430,7 +437,8 @@ fun ChumashReaderScreen(
                                     fontFamily = activeFontFamily,
                                     textColor = MaterialTheme.colorScheme.onBackground,
                                     fontSizeSp = preferences.fontSizeSp,
-                                    isReadingAnchor = false,
+                                    isReadingAnchor = row.key == stopKey,
+                                    anchorColor = accentColor,
                                     modifier = Modifier.padding(bottom = 20.dp),
                                     testTag = "verse_item_${row.verse.chapterNumber}_${row.verse.verseNumber}"
                                 )
@@ -522,6 +530,8 @@ fun ChumashReaderScreen(
                 })
             )
 
+            StoppedHereBadge(listState, flatRows.indexOfFirst { it.key == stopKey }, accentColor, Modifier.align(Alignment.TopStart))
+
             ManualStudyCompletionControls(manualCompletion, listState, completionRows,
                 track = track, studyDate = chumashLesson?.date.orEmpty(), dateLabel = hebrewDateText,
                 title = "$readerTitle · ${chumashLesson?.parashaName.orEmpty()}", onSave = onSaveCompletion)
@@ -593,6 +603,7 @@ private fun ShnayimMikraVerse(
     verse: ChumashVerse,
     verseText: String,
     targumText: String,
+    stoppedHere: Boolean,
     repeatAsParashaEnd: Boolean,
     preferences: UserPreferences,
     fontFamily: FontFamily,
@@ -603,7 +614,8 @@ private fun ShnayimMikraVerse(
     val targumColor = if (darkReader) ShnayimMikraAccent else TargumInk
     Column(modifier.fillMaxWidth().testTag("verse_item_${verse.chapterNumber}_${verse.verseNumber}")) {
         StudyTextBlock(indexLetter = verse.verseHebrew, textWithNikud = verseText, textPlain = verseText,
-            preferences = preferences, fontFamily = fontFamily, textColor = textColor)
+            preferences = preferences, fontFamily = fontFamily, textColor = textColor,
+            isReadingAnchor = stoppedHere, anchorColor = ShnayimMikraAccent)
         Spacer(Modifier.height(10.dp))
         StudyTextBlock(indexLetter = "", textWithNikud = verseText, textPlain = verseText,
             preferences = preferences, fontFamily = fontFamily, textColor = textColor,

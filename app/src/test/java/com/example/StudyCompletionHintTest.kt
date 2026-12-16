@@ -21,12 +21,11 @@ class StudyCompletionHintTest {
     @Test fun `completion is date scoped independent of reading anchors`() {
         val manager = ReadingStateManager(ApplicationProvider.getApplicationContext<Context>())
         manager.setCompleted("mitzvot", "2026-10-03")
-        assertEquals("2026-10-03", manager.completedDate("mitzvot"))
         assertTrue(manager.isCompleted("mitzvot", "2026-10-03"))
         assertFalse(manager.isCompleted("mitzvot", "2026-10-04"))
         assertNull(manager.getSavedAnchor("mitzvot"))
         manager.setCompleted("mitzvot", "2026-10-03", false)
-        assertNull(manager.completedDate("mitzvot"))
+        assertFalse(manager.isCompleted("mitzvot", "2026-10-03"))
     }
     @Test fun `completed hint is small and not an additional action button`() {
         compose.setContent { DailyRambamTheme { StudyCompletionHint() } }

@@ -54,6 +54,7 @@ private val CardBorderColor = Color(0xFFE2E8F0)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onOpenJournal: (LocalDate?) -> Unit = {},
     showCivilDate: Boolean = false,
     zmanimHeader: @Composable () -> Unit = {},
     zmanimDateContext: String? = null,
@@ -119,6 +120,7 @@ fun HomeScreen(
 
                 // 3. Main Content
                 MainContentList(
+                    onOpenJournal = onOpenJournal,
                     personalPsalmCount = personalPsalmCount,
                     onOpenPersonalPsalms = onOpenPersonalPsalms,
                     onOpenCompletion = onOpenCompletion,
