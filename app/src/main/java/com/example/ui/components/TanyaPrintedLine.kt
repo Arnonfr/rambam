@@ -14,12 +14,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.domain.tanya.TanyaSourceLine
 import kotlin.math.roundToInt
 import kotlin.math.ceil
@@ -46,7 +47,18 @@ fun TanyaPrintedLine(line: TanyaSourceLine, textColor: Color) {
             Layout(content = {
                 line.text.split(' ').forEachIndexed { index, word ->
                     val wordScale = line.wordFontScales[index] ?: if (index < line.largeOpeningWords) 1.45f else 1f
-                    Text(word, fontFamily = PrintTypeface, fontSize = (sizeSp * wordScale).sp,
+                    val displayWord = buildAnnotatedString {
+                        if (index in line.footnoteWordIndices) {
+                            append(word.removeSuffix(":"))
+                            withStyle(SpanStyle(
+                                baselineShift = BaselineShift.Superscript,
+                                fontSize = (sizeSp * wordScale * 0.75f).sp
+                            )) { append('*') }
+                        } else {
+                            append(word)
+                        }
+                    }
+                    Text(displayWord, fontFamily = PrintTypeface, fontSize = (sizeSp * wordScale).sp,
                         lineHeight = (sizeSp * 1.25f).sp,
                         color = if (line.activeWordIndices?.let { index !in it } == true ||
                             line.greyFromWord?.let { index >= it } == true ||

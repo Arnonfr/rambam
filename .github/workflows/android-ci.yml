@@ -90,6 +90,7 @@ jobs:
           --tests com.example.GlobalPlaybackBarTest
           --tests com.example.DailySpeechControlsTest
           --tests com.example.TanyaAvailableLessonsTest
+          --tests com.example.TanyaCycleStartTest
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --console=plain
       - name: Save the verified APK

@@ -16,14 +16,14 @@ args = parser.parse_args()
 text = source.read_text()
 pages = [p.strip() for p in re.split(r'(?=^@\d+$)', text, flags=re.M) if p.strip()]
 numbers = [int(p.splitlines()[0][1:]) for p in pages]
-assert numbers == [1] + list(range(4,57)), numbers
+assert numbers == [1] + list(range(4,59)), numbers
 assert text.count('~columns') == text.count('~endcolumns') == 7
 assert not any(s in text for s in ['data-overlay', 'confidence', '\t'])
 ids = {int(c)*1000+int(p) for c,p in re.findall(r'\[(\d+):(\d+)\]',text)}
 lessons = json.loads((research/'lessons-reviewed.json').read_text())
-assert len(lessons)==60
-assert lessons[0]['date']=='2026-11-29' and lessons[-1]['date']=='2027-01-27'
-assert lessons[-1]['ref']=='Tanya, Part I; Likkutei Amarim 23:4'
+assert len(lessons)==64
+assert lessons[0]['date']=='2026-11-29' and lessons[-1]['date']=='2027-01-31'
+assert lessons[-1]['ref']=='Tanya, Part I; Likkutei Amarim 23:13-14'
 for lesson in lessons:
  ref=lesson['ref']
  match=re.fullmatch(r'Tanya, Part I; Likkutei Amarim (\d+):(\d+)(?:-(\d+))?',ref)

@@ -9,7 +9,7 @@ internal object TanyaCycleStart {
     private val chapterRef = Regex("Tanya, Part I; Likkutei Amarim (\\d+):(\\d+)(?:-(\\d+))?")
     private val forewordRef = Regex("Tanya, Part I; Likkutei Amarim, Compiler's Foreword (\\d+)(?:-(\\d+))?")
     private val marker = Regex("\\[(\\d+):(\\d+)\\]")
-    private val limits = listOf(18, 14, 15, 14, 13, 12, 16, 11, 8, 8, 8, 13, 14, 8, 12, 11, 8, 14, 14, 8, 9, 8, 4)
+    private val limits = listOf(18, 14, 15, 14, 13, 12, 16, 11, 8, 8, 8, 13, 14, 8, 12, 11, 8, 14, 14, 8, 9, 8, 14)
     private data class Row(val line: TanyaSourceLine, val sections: List<Int>, val columns: List<List<Row>> = emptyList())
 
     private val rows: List<Row> by lazy {
@@ -22,10 +22,12 @@ internal object TanyaCycleStart {
                     .split(',').associate { it.substringBefore('=') to it.substringAfter('=', "true") } else emptyMap()
                 val body = if (raw.startsWith("~")) raw.substringAfter(' ') else raw
                 val sections = mutableListOf<Int>()
-                val words = body.split(' ').filter { it.isNotEmpty() }.map { token ->
+                val footnotes = mutableSetOf<Int>()
+                val words = body.split(' ').filter { it.isNotEmpty() }.mapIndexed { index, token ->
                     marker.findAll(token).forEach { section = it.groupValues[1].toInt() * 1000 + it.groupValues[2].toInt() }
                     sections.add(section)
-                    marker.replace(token, "")
+                    if (token.endsWith('*')) footnotes.add(index)
+                    marker.replace(token, "").removeSuffix("*")
                 }
                 return Row(TanyaSourceLine(number, words.joinToString(" "), 0,
                     justified = "center" !in options && "catch" !in options && "ragged" !in options,
@@ -33,6 +35,7 @@ internal object TanyaCycleStart {
                     rightIndentFraction = options["indent"]?.toFloat() ?: 0f,
                     centered = "center" in options,
                     catchword = "catch" in options,
+                    footnoteWordIndices = footnotes,
                     fontScale = (options["scale"]?.toFloat() ?: 1f) * if (column) 2f else 1f), sections)
             }
             val output = mutableListOf<Row>()

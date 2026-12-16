@@ -7,7 +7,8 @@ data class TanyaSourceLine(val page: Int, val text: String, val section: Int,
     val wordFontScales: Map<Int, Float> = emptyMap(),
     val activeWordIndices: Set<Int>? = null,
     val columns: List<List<TanyaSourceLine>> = emptyList(),
-    val catchword: Boolean? = null) {
+    val catchword: Boolean? = null,
+    val footnoteWordIndices: Set<Int> = emptySet()) {
     // The verified source represents the next page's catchword as an isolated,
     // non-justified word. Paragraph endings remain centered independently.
     val isCatchword: Boolean get() = catchword ?: (!justified && text.trim().none { it.isWhitespace() })
