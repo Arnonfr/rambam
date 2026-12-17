@@ -39,6 +39,9 @@ internal fun Context.siddurPrefs() = getSharedPreferences("siddur_reader", Conte
 
 internal val SiddurService.sectionPreferenceKey: String get() = "section_$id"
 
+/** Off by default: a prayer opens at its beginning. The reader can choose to continue where they stopped. */
+internal const val REMEMBER_POSITION_KEY = "remember_position"
+
 internal fun SiddurService.sectionTitle(anchor: String?): String {
     val titles = sectionTitles
     return anchor?.let(titles::get) ?: titles.getValue(defaultSectionAnchor)

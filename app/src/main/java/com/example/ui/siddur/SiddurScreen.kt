@@ -105,7 +105,8 @@ fun SiddurScreen(
             val pageLayouts = rememberSiddurPageLayouts(loaded.referenceWidth, SiddurFontFamily, colors)
             val (flow, sections) = remember(loaded, service) { siddurSections(service, serviceFlow(loaded, service)) }
             val requestedSection = sections.firstOrNull { it.anchor == openingSectionAnchor }
-            val lastSection = prefs.getString(service.sectionPreferenceKey, null)
+            val rememberPosition = prefs.getBoolean(REMEMBER_POSITION_KEY, false)
+            val lastSection = if (rememberPosition) prefs.getString(service.sectionPreferenceKey, null) else null
             val fallbackSection = sections.firstOrNull { it.anchor == lastSection }
                 ?: sections.firstOrNull { it.anchor == service.defaultSectionAnchor }
             val pageWidth = with(LocalDensity.current) { constraints.maxWidth - 2 * 10.dp.roundToPx() }.toFloat()
@@ -119,7 +120,7 @@ fun SiddurScreen(
                 val offsetKey = "${key}_offset_${service.id}"
                 val index = prefs.getInt(indexKey, 0)
                 // Older versions recorded zero on opening either mode, even when it was never read.
-                return if (index in 0 until size && (index > 0 || prefs.contains(offsetKey))) {
+                return if (rememberPosition && index in 0 until size && (index > 0 || prefs.contains(offsetKey))) {
                     ReadingPosition(index, prefs.getInt(offsetKey, 0).coerceAtLeast(0))
                 } else fallback
             }
@@ -268,6 +269,17 @@ fun SiddurScreen(
                             mode = if (on) "book" else "flow"
                             prefs.edit().putString("mode", mode).apply()
                             section?.let { goTo(it, book = on) }
+                        }, colors = readerSwitchColors())
+                    }
+                    var remembering by remember { mutableStateOf(prefs.getBoolean(REMEMBER_POSITION_KEY, false)) }
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("siddur_remember_switch"), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("לחזור למקום שבו עצרתי", fontWeight = FontWeight.Bold)
+                            Text(if (remembering) "התפילה תיפתח במקום האחרון" else "כל תפילה נפתחת בתחילתה", fontSize = 12.sp)
+                        }
+                        Switch(checked = remembering, onCheckedChange = { on ->
+                            remembering = on
+                            prefs.edit().putBoolean(REMEMBER_POSITION_KEY, on).apply()
                         }, colors = readerSwitchColors())
                     }
                     if (mode == "book") {

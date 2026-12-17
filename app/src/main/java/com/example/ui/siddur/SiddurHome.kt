@@ -13,8 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -42,6 +40,7 @@ fun SiddurPrayerList(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { context.siddurPrefs() }
+    var remembering by remember(prefs) { mutableStateOf(prefs.getBoolean(REMEMBER_POSITION_KEY, false)) }
     fun readLastSections() = SiddurService.entries.associateWith { service ->
         prefs.getString(service.sectionPreferenceKey, null)?.takeIf(service.sectionTitles::containsKey)
             ?: service.defaultSectionAnchor
@@ -50,9 +49,11 @@ fun SiddurPrayerList(
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (SiddurService.entries.any { it.sectionPreferenceKey == key }) lastSections = readLastSections()
+            if (key == REMEMBER_POSITION_KEY) remembering = prefs.getBoolean(REMEMBER_POSITION_KEY, false)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         lastSections = readLastSections()
+        remembering = prefs.getBoolean(REMEMBER_POSITION_KEY, false)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var menuService by remember { mutableStateOf<SiddurService?>(null) }
@@ -62,24 +63,21 @@ fun SiddurPrayerList(
         supplementary.filterNot { it.id == "shacharit" }.map { SiddurAgendaEntry(it.id, it.title) })
         .distinctBy { it.id }
     val hasShacharitAudio = BuildConfig.PRAYER_AUDIO_ENABLED && supplementary.any { it.id == "shacharit" }
-    LazyColumn(modifier.fillMaxWidth().background(ListBackground).testTag("home_prayer_list"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val resume = if (remembering) lastSections else emptyMap()
+    LazyColumn(modifier.fillMaxWidth().background(Color.White).testTag("home_prayer_list"),
+        contentPadding = PaddingValues(bottom = 96.dp)) {
         if (next != null) {
             item("next_prayer_header") { SiddurListLabel("התפילה הבאה") }
-            item("next_prayer") {
-                PrayerCard(next, true, hasShacharitAudio, lastSections, onOpen) { menuService = it }
-            }
+            item("next_prayer") { PrayerRow(next, true, hasShacharitAudio, resume, onOpen) { menuService = it } }
         }
         item("all_prayers_header") { SiddurListLabel("כל התפילות") }
         items(prayers, key = { it.id }) {
-            PrayerCard(it, false, hasShacharitAudio, lastSections, onOpen) { service -> menuService = service }
+            PrayerRow(it, false, hasShacharitAudio, resume, onOpen) { service -> menuService = service }
         }
     }
     menuService?.let { service ->
-        val current = lastSections[service] ?: service.defaultSectionAnchor
         SiddurContentsSheet(
-            service.sectionTitles.filterKeys { it != current },
+            service.sectionTitles,
             siddurPaper("light"),
             onDismiss = { menuService = null },
             onSelect = { anchor ->
@@ -90,81 +88,67 @@ fun SiddurPrayerList(
     }
 }
 
-private val ListBackground = Color(0xFFF7F4EE)
 private val Ink = Color(0xFF17161F)
+private val Muted = Color(0xFF7A7884)
+private val Hairline = Color(0xFFE9E7E2)
 
-/** Each prayer has its own color and mark, like the study cards. */
-private data class PrayerLook(val color: Color, val deep: Color, val icon: String)
+/** Each prayer keeps one accent color, used only as a thin mark. */
+private data class PrayerLook(val tint: Color, val accent: Color, val icon: String)
 
 private fun lookOf(id: String) = when (id) {
-    SiddurService.SHACHARIT.id, "shacharit" -> PrayerLook(Color(0xFFFFD98A), Color(0xFFF2B33D), "dawn")
-    SiddurService.MINCHA.id -> PrayerLook(Color(0xFFFFB38A), Color(0xFFF08A4B), "sun")
-    SiddurService.MAARIV.id -> PrayerLook(Color(0xFFB9C2F5), Color(0xFF6F7FD8), "moon")
-    CHANUKAH_LIGHTING_ID -> PrayerLook(Color(0xFFFFE27A), Color(0xFFE8B500), "menorah")
-    else -> PrayerLook(Color(0xFFBFE3C4), Color(0xFF6DBA7A), "bread")
+    SiddurService.SHACHARIT.id, "shacharit" -> PrayerLook(Color(0xFFFFF4DC), Color(0xFFE9A21B), "dawn")
+    SiddurService.MINCHA.id -> PrayerLook(Color(0xFFFFEDE3), Color(0xFFE87A3B), "sun")
+    SiddurService.MAARIV.id -> PrayerLook(Color(0xFFECEEFD), Color(0xFF5B6BD0), "moon")
+    CHANUKAH_LIGHTING_ID -> PrayerLook(Color(0xFFFFF6D6), Color(0xFFD9A400), "menorah")
+    else -> PrayerLook(Color(0xFFEAF6EC), Color(0xFF4DA35C), "bread")
 }
 
 @Composable
 private fun SiddurListLabel(text: String) {
-    Text(text, Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp),
-        fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF4B4955))
+    Text(text, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp),
+        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted, letterSpacing = .5.sp)
 }
 
+/** A flat list row: an accent rule at the start, the name, and plain text actions. */
 @Composable
-private fun PrayerCard(
+private fun PrayerRow(
     entry: SiddurAgendaEntry,
     featured: Boolean,
     hasAudio: Boolean,
-    lastSections: Map<SiddurService, String>,
+    resume: Map<SiddurService, String>,
     onOpen: (String) -> Unit,
     onOpenSections: (SiddurService) -> Unit,
 ) {
     val service = SiddurService.byId(entry.id)
     val look = lookOf(entry.id)
     val rowTag = if (featured) "home_next_prayer" else "home_prayer_${entry.id}"
-    val shape = RoundedCornerShape(if (featured) 26.dp else 22.dp)
-    val background = if (featured) Brush.linearGradient(listOf(look.color, look.deep))
-        else Brush.linearGradient(listOf(look.color, look.color))
-    Column(
-        Modifier.fillMaxWidth().shadow(if (featured) 6.dp else 0.dp, shape).clip(shape).background(background)
-            .clickable(role = Role.Button) { onOpen(entry.id) }.testTag(rowTag)
-            .padding(horizontal = 18.dp, vertical = if (featured) 20.dp else 14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(if (featured) 56.dp else 46.dp).background(Color.White.copy(alpha = .55f), CircleShape),
-                contentAlignment = Alignment.Center) {
-                PrayerIcon(look.icon, Modifier.size(if (featured) 34.dp else 28.dp))
-            }
+    Column(Modifier.fillMaxWidth().background(if (featured) look.tint else Color.White)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = if (featured) 104.dp else 72.dp)
+            .clickable(role = Role.Button) { onOpen(entry.id) }.testTag(rowTag),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(if (featured) 6.dp else 4.dp).fillMaxHeight().background(look.accent))
+            Spacer(Modifier.width(16.dp))
+            PrayerIcon(look.icon, Modifier.size(if (featured) 34.dp else 26.dp))
             Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                if (featured) Text("עכשיו", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Ink.copy(alpha = .7f))
-                Text(entry.title, fontSize = if (featured) 28.sp else 21.sp, lineHeight = if (featured) 34.sp else 26.sp,
-                    fontWeight = FontWeight.Bold, color = Ink)
+            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                if (featured) Text("עכשיו", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = look.accent)
+                Text(entry.title, fontSize = if (featured) 27.sp else 19.sp, lineHeight = if (featured) 32.sp else 24.sp,
+                    fontWeight = if (featured) FontWeight.Bold else FontWeight.SemiBold, color = Ink)
+                if (service != null && service in resume) Text("המשך מ" + service.sectionTitle(resume[service]),
+                    fontSize = 13.sp, color = Muted, modifier = Modifier.testTag("${rowTag}_resume"))
             }
             if (hasAudio && !featured && entry.id == SiddurService.SHACHARIT.id) {
                 TextButton(onClick = { onOpen("shacharit") }, modifier = Modifier.testTag("home_shacharit_audio")) {
-                    Text("להקלטות", color = Ink)
+                    Text("הקלטות", color = Ink, fontSize = 13.sp)
                 }
             }
-        }
-        if (service != null) {
-            Spacer(Modifier.height(if (featured) 16.dp else 12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.height(40.dp).clip(CircleShape).background(Ink)
-                    .clickable(role = Role.Button) { onOpen(entry.id) }.testTag("${rowTag}_resume")
-                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(service.sectionTitle(lastSections[service]), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Default.KeyboardArrowLeft, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-                Row(Modifier.height(40.dp).clip(CircleShape).border(1.5.dp, Ink, CircleShape)
-                    .clickable(role = Role.Button) { onOpenSections(service) }.testTag("${rowTag}_sections")
-                    .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("קטעים", fontSize = 13.sp, color = Ink)
-                    Icon(Icons.Default.ArrowDropDown, null, tint = Ink, modifier = Modifier.size(18.dp))
-                }
+            if (service != null) TextButton(onClick = { onOpenSections(service) },
+                contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.testTag("${rowTag}_sections")) {
+                Text("קטעים", color = Ink, fontSize = 13.sp)
             }
+            Icon(Icons.Default.KeyboardArrowLeft, null, tint = Muted, modifier = Modifier.padding(end = 12.dp).size(20.dp))
         }
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
     }
 }
 

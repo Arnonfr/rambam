@@ -117,16 +117,19 @@ class HomeResumeActionsTest {
                         onOpenSection = { id, anchor -> section = id to anchor })
                 }
             }
-            compose.onNodeWithTag("home_prayer_${SiddurService.SHACHARIT.id}_resume")
-                .assertTextContains("הודו")
-            compose.onNodeWithTag("home_prayer_${mincha.id}_resume").assertTextContains("תחנון").performClick()
+            // By default a prayer opens at its beginning and the list offers no resume point.
+            compose.onNodeWithTag("home_prayer_${mincha.id}_resume", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("home_prayer_${mincha.id}").performClick()
             compose.runOnIdle { assertEquals(mincha.id, prayer) }
+            compose.runOnIdle { prefs.edit().putBoolean(com.example.ui.siddur.REMEMBER_POSITION_KEY, true).commit() }
+            compose.onNodeWithTag("home_prayer_${SiddurService.SHACHARIT.id}_resume", useUnmergedTree = true).assertTextContains("הודו", substring = true)
+            compose.onNodeWithTag("home_prayer_${mincha.id}_resume", useUnmergedTree = true).assertTextContains("תחנון", substring = true)
             compose.onNodeWithTag("home_prayer_${mincha.id}_sections").performClick()
             compose.onNodeWithText("קטעי התפילה").assertExists()
             compose.onNodeWithTag("siddur_section_minchah-ashrei").performClick()
             compose.runOnIdle { assertEquals(mincha.id to "minchah-ashrei", section) }
         } finally {
-            prefs.edit().putString(mincha.sectionPreferenceKey, previous).apply()
+            prefs.edit().putString(mincha.sectionPreferenceKey, previous).remove(com.example.ui.siddur.REMEMBER_POSITION_KEY).apply()
         }
     }
 
