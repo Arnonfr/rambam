@@ -97,6 +97,7 @@ jobs:
           --tests com.example.StudyHistoryTest
           --tests com.example.StudyJournalFlowTest
           --tests com.example.StudyJournalScreenTest
+          --tests com.example.RambamScheduleCoverageTest
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --console=plain
       - name: Save the verified APK

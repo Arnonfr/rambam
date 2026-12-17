@@ -138,6 +138,17 @@ heb_years_map = {
     5785: "תשפ״ה", 5786: "תשפ״ו", 5787: "תשפ״ז", 5788: "תשפ״ח"
 }
 
+def hebrew_year(year):
+    letters = [(400, 'ת'), (300, 'ש'), (200, 'ר'), (100, 'ק'), (90, 'צ'), (80, 'פ'), (70, 'ע'), (60, 'ס'),
+               (50, 'נ'), (40, 'מ'), (30, 'ל'), (20, 'כ'), (10, 'י'), (9, 'ט'), (8, 'ח'), (7, 'ז'), (6, 'ו'),
+               (5, 'ה'), (4, 'ד'), (3, 'ג'), (2, 'ב'), (1, 'א')]
+    n, out = year % 1000, ''
+    for value, letter in letters:
+        while n >= value:
+            out += letter; n -= value
+    out = out.replace('יה', 'טו').replace('יו', 'טז')
+    return out[:-1] + '״' + out[-1]
+
 def format_hebrew_date(hdate_str):
     if not hdate_str:
         return ""
@@ -148,13 +159,14 @@ def format_hebrew_date(hdate_str):
         year_num = int(m.group(3))
         day_heb = heb_days_map.get(day_num, str(day_num))
         month_heb = heb_months_map.get(month_name, month_name)
-        year_heb = heb_years_map.get(year_num, str(year_num))
+        year_heb = heb_years_map.get(year_num) or hebrew_year(year_num)
         return f"{day_heb} {month_heb} {year_heb}"
     return hdate_str
 
 def parse_hebcal_entry_v3(title_str):
     result = []
-    parts = [p.strip() for p in title_str.split(",")]
+    # Some names contain commas ("Tefillin, Mezuzah and the Torah Scroll"): split only after a chapter number.
+    parts = [p.strip() for p in re.split(r"(?<=\d),\s+", title_str)]
     for part in parts:
         # Check overview with colon like 1:1-4:8
         m_colon = re.search(r"^(Overview of Mishneh Torah Contents)\s+(\d+):\d+(?:-(\d+):\d+)?$", part)
@@ -204,13 +216,15 @@ def parse_hebcal_entry_v3(title_str):
             })
     return result
 
-print("Fetching full 2026 Hebcal schedule...")
-url = "https://www.hebcal.com/hebcal?v=1&cfg=json&dr1=on&dr3=on&start=2026-01-01&end=2026-12-31"
-req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-with urllib.request.urlopen(req, timeout=45) as resp:
-    data = json.loads(resp.read().decode())
-
-items = data.get("items", [])
+# The app has no schedule for dates outside this file: keep it well ahead of today.
+YEARS = range(2026, 2029)
+items = []
+for year in YEARS:
+    print(f"Fetching the {year} Hebcal schedule...")
+    url = f"https://www.hebcal.com/hebcal?v=1&cfg=json&dr1=on&dr3=on&start={year}-01-01&end={year}-12-31"
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        items += json.loads(resp.read().decode()).get("items", [])
 days_dict = {}
 
 for it in items:
@@ -273,7 +287,11 @@ if missing_in_db:
         print(f"  Missing: {m}")
     exit(1)
 else:
-    print("SUCCESS: 100% of all scheduled chapters in 2026 exist in the database with zero missing!")
+    incomplete = [d for d, v in days_dict.items() if not v["one"] or not v["three"] or not v["hebrewDate"]]
+    if incomplete:
+        print(f"CRITICAL BUILD FAILURE: {len(incomplete)} days without both tracks, e.g. {incomplete[:5]}")
+        exit(1)
+    print(f"SUCCESS: every scheduled chapter in {YEARS.start}-{YEARS.stop - 1} exists in the database with zero missing!")
 
 # Save to rambam_schedule.json
 out_path = "app/src/main/assets/rambam_schedule.json"
