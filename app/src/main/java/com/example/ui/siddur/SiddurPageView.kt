@@ -67,7 +67,7 @@ private class PageComposer(
         }
     }
     private fun measure(text: AnnotatedString, px: Float, maxWidth: Int? = null, explanation: Boolean = false): TextLayoutResult =
-        measurer.measure(text, style(px, explanation), softWrap = maxWidth != null, maxLines = if (maxWidth == null) 1 else 20,
+        measurer.measure(if (explanation) text else printGershayim(text), style(px, explanation), softWrap = maxWidth != null, maxLines = if (maxWidth == null) 1 else 20,
             constraints = if (maxWidth == null) Constraints() else Constraints(maxWidth = maxWidth))
     private fun widthOf(r: TextLayoutResult) =
         if (r.lineCount == 0) 0f else r.multiParagraph.getLineRight(0) - r.multiParagraph.getLineLeft(0)
@@ -276,19 +276,41 @@ private class PageComposer(
     }
 }
 
+/**
+ * In the siddur face, U+05F4 is drawn as two hairlines. Its right double quote is the heavy wedge pair of the
+ * printed page, so gershayim between letters use that glyph. One character for one, so styled ranges stay put.
+ */
+internal fun printGershayim(text: AnnotatedString): AnnotatedString {
+    if (text.text.none { it == '״' || it == '"' }) return text
+    val chars = text.text.toCharArray()
+    for (i in chars.indices) if (chars[i] == '״' || (chars[i] == '"' && i > 0 && i < chars.lastIndex)) chars[i] = '”'
+    return AnnotatedString(String(chars), text.spanStyles, text.paragraphStyles)
+}
+
 internal class SiddurPageLayouts(
     private val measurer: TextMeasurer,
     private val density: Density,
     private val family: FontFamily,
     private val colors: SiddurPaper,
     private val reference: Float,
+    private val background: TextMeasurer? = null,
 ) {
-    private val pages = LruCache<Pair<Int, Float>, Laid>(6)
+    private val pages = LruCache<Pair<Int, Float>, Laid>(16)
 
     fun layout(page: SiddurPage, width: Float): Laid {
         val key = page.number to width
         return pages.get(key) ?: PageComposer(measurer, density, family, colors, width, reference)
             .page(page).also { pages.put(key, it) }
+    }
+
+    /**
+     * Lays out pages ahead of the reader on a background thread, with its own measurer, so a fast scroll
+     * finds them ready instead of measuring hundreds of words in the middle of a frame.
+     */
+    fun prefetch(page: SiddurPage, width: Float) {
+        val key = page.number to width
+        if (background == null || pages.get(key) != null) return
+        pages.put(key, PageComposer(background, density, family, colors, width, reference).page(page))
     }
 }
 
@@ -296,8 +318,10 @@ internal class SiddurPageLayouts(
 internal fun rememberSiddurPageLayouts(reference: Float, family: FontFamily, colors: SiddurPaper): SiddurPageLayouts {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 384)
-    return remember(measurer, density, family, colors, reference) {
-        SiddurPageLayouts(measurer, density, family, colors, reference)
+    val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    return remember(measurer, density, family, colors, reference, resolver) {
+        SiddurPageLayouts(measurer, density, family, colors, reference,
+            TextMeasurer(resolver, density, androidx.compose.ui.unit.LayoutDirection.Rtl, cacheSize = 0))
     }
 }
 

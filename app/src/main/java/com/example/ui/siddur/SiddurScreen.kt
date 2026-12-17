@@ -140,6 +140,19 @@ fun SiddurScreen(
                 ScrollState(if (index == initialBook.index) initialBook.offset else 0)
             }
             val scope = rememberCoroutineScope()
+            // Keep the pages around the reader laid out in advance, more of them in the direction of travel.
+            LaunchedEffect(pages, pageWidth, pageLayouts) {
+                var last = -1
+                snapshotFlow { if (turn == "swipe") pager.currentPage else pageList.firstVisibleItemIndex }
+                    .collectLatest { index ->
+                        val forward = index >= last
+                        last = index
+                        val order = if (forward) (index..index + 5) + (index - 2 until index) else (index - 5..index) .reversed() + (index + 1..index + 2)
+                        withContext(Dispatchers.Default) {
+                            for (i in order) pages.getOrNull(i)?.let { pageLayouts.prefetch(it, pageWidth) }
+                        }
+                    }
+            }
             val inBook = mode == "book"
             val sideways = turn == "swipe"
             fun currentBookPosition() = if (sideways) {
