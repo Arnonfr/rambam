@@ -55,22 +55,25 @@ private class PageComposer(
     private val reference: Float,
 ) {
     private val ops = mutableListOf<Op>()
-    private val styles = mutableMapOf<Float, TextStyle>()
+    private val styles = mutableMapOf<Pair<Float, Boolean>, TextStyle>()
+    /** Instructions and explanations are not the prayer text: they are set in Frank Ruhl, as the user asked. */
+    private val explanationFamily = com.example.ui.theme.FrankRuhlFontFamily
     private val unit = width / reference // px per layout unit (cqi-like)
     private val target = width * 308f / 330f
 
-    private fun style(px: Float) = styles.getOrPut(px) {
+    private fun style(px: Float, explanation: Boolean) = styles.getOrPut(px to explanation) {
         with(density) {
-            TextStyle(fontFamily = family, fontSize = px.toSp(), textDirection = TextDirection.Rtl)
+            TextStyle(fontFamily = if (explanation) explanationFamily else family, fontSize = px.toSp(), textDirection = TextDirection.Rtl)
         }
     }
-    private fun measure(text: AnnotatedString, px: Float, maxWidth: Int? = null): TextLayoutResult =
-        measurer.measure(text, style(px), softWrap = maxWidth != null, maxLines = if (maxWidth == null) 1 else 20,
+    private fun measure(text: AnnotatedString, px: Float, maxWidth: Int? = null, explanation: Boolean = false): TextLayoutResult =
+        measurer.measure(text, style(px, explanation), softWrap = maxWidth != null, maxLines = if (maxWidth == null) 1 else 20,
             constraints = if (maxWidth == null) Constraints() else Constraints(maxWidth = maxWidth))
     private fun widthOf(r: TextLayoutResult) =
         if (r.lineCount == 0) 0f else r.multiParagraph.getLineRight(0) - r.multiParagraph.getLineLeft(0)
-    private fun spaceAt(px: Float): Float {
-        val two = widthOf(measure(AnnotatedString("א א"), px)); val one = widthOf(measure(AnnotatedString("א"), px))
+    private fun spaceAt(px: Float, explanation: Boolean = false): Float {
+        val two = widthOf(measure(AnnotatedString("א א"), px, explanation = explanation))
+        val one = widthOf(measure(AnnotatedString("א"), px, explanation = explanation))
         return max(two - 2 * one, px * .22f)
     }
 
@@ -100,11 +103,11 @@ private class PageComposer(
         }
     }
 
-    private fun wrap(text: String, px: Float, limit: Float): List<String> {
+    private fun wrap(text: String, px: Float, limit: Float, explanation: Boolean = false): List<String> {
         val rows = mutableListOf<String>(); var row = ""
         for (word in text.split(' ').filter { it.isNotEmpty() }) {
             val next = if (row.isEmpty()) word else "$row $word"
-            if (row.isNotEmpty() && widthOf(measure(AnnotatedString(next), px)) > limit) { rows += row; row = word } else row = next
+            if (row.isNotEmpty() && widthOf(measure(AnnotatedString(next), px, explanation = explanation)) > limit) { rows += row; row = word } else row = next
         }
         if (row.isNotEmpty()) rows += row
         return rows
@@ -116,12 +119,14 @@ private class PageComposer(
     fun band(band: SiddurBand, top: Float, left: Float, avail: Float, fitWidth: Float, stretchTo: Float? = null,
              collapse: Boolean = true): Float {
         val base = band.size * unit
-        val rows = band.lines ?: wrap(band.text, base, target)
+        // Small rubrics (up to the Shulchan Aruch headings) are instructions and laws; larger ones are prayer titles.
+        val explanation = band.kind == "rubric" && band.size <= 13f
+        val rows = band.lines ?: wrap(band.text, base, target, explanation)
         val tokenRows = tokensFor(band, rows)
         fun measureRows(px: Float) = tokenRows.map { row ->
-            row.map { token -> measure(token.text, px * token.scale) }
+            row.map { token -> measure(token.text, px * token.scale, explanation = explanation || token.label) }
         }
-        val space0 = spaceAt(base)
+        val space0 = spaceAt(base, explanation)
         val atBaseSize = measureRows(base)
         val longest = atBaseSize.maxOfOrNull { row ->
             row.sumOf { widthOf(it).toDouble() }.toFloat() + space0 * (row.size - 1).coerceAtLeast(0)
@@ -129,17 +134,17 @@ private class PageComposer(
         var px = base * if (longest > 0) min(1f, min(target, fitWidth) / longest) else 1f
         // Measure at the final size; shrink a little more if a line still overflows the column.
         var measured = if (px == base) atBaseSize else measureRows(px)
-        var space = if (px == base) space0 else spaceAt(px)
+        var space = if (px == base) space0 else spaceAt(px, explanation)
         for (attempt in 1..3) {
             val worst = measured.maxOfOrNull { row -> row.sumOf { widthOf(it).toDouble() }.toFloat() + space * (row.size - 1) } ?: 0f
             if (worst <= avail * 1.001f) break
             px *= avail / worst * .985f
             measured = measureRows(px)
-            space = spaceAt(px)
+            space = spaceAt(px, explanation)
         }
         val rubric = band.kind == "rubric"
         val lineFactor = if (rubric) 1.35f else 1.13f
-        val ref = measure(AnnotatedString("א"), px)
+        val ref = measure(AnnotatedString("א"), px, explanation = explanation)
         val leadPx = band.lead * px
         var y = top + if (collapse) max(leadPx - lastBottomMargin, 0f) else leadPx
         val rowHeights = tokenRows.map { row -> lineFactor * px * max(1f, row.filter { !it.label }.maxOfOrNull { it.scale } ?: 1f) }

@@ -173,6 +173,13 @@ fun SiddurScreen(
                 derivedStateOf { sectionAt(currentPosition()) }
             }
             val sectionTitle = currentSection?.title ?: service.title
+            // The bar says where the reader is: the section and, on the printed page, its page number.
+            val location by remember(service, inBook, sideways, sectionTitle) {
+                derivedStateOf {
+                    val page = if (inBook) pages.getOrNull(currentPosition().index)?.number else null
+                    listOfNotNull(sectionTitle, page?.let { "עמ׳ $it" }).joinToString(" · ")
+                }
+            }
             val progress by remember(service, inBook, sideways) {
                 derivedStateOf {
                     val item = if (inBook && sideways) pager.currentPage
@@ -232,14 +239,14 @@ fun SiddurScreen(
                     }
                 }
             }
-            FloatingReaderBar("", sectionTitle, progress, onBack, {}, { typography = true }, preferences.readerTheme,
+            // One control: the location itself opens the short list of sections.
+            FloatingReaderBar("", location, progress, onBack, {}, { typography = true }, preferences.readerTheme,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 prayerNavigation = true,
-                onReturnToPrayerSection = currentSection?.let { section -> { goTo(section) } },
                 onOpenPrayerSections = if (sections.size > 1) ({ contents = true }) else null)
 
             if (contents) SiddurContentsSheet(
-                sections.filterNot { it == currentSection }.associate { it.anchor to it.title }, colors,
+                sections.associate { it.anchor to it.title }, colors, current = currentSection?.anchor,
                 onDismiss = { contents = false },
                 onSelect = { anchor ->
                     contents = false
@@ -297,6 +304,7 @@ internal fun SiddurContentsSheet(
     colors: SiddurPaper,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
+    current: String? = null,
 ) {
     val rows = remember(sections) { sections.entries.toList() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -311,7 +319,10 @@ internal fun SiddurContentsSheet(
                         .testTag("siddur_section_$anchor"),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.ink),
                 ) {
-                    Text(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), fontSize = 16.sp)
+                    Text(title, modifier = Modifier.weight(1f).padding(horizontal = 12.dp), fontSize = 16.sp,
+                        fontWeight = if (anchor == current) FontWeight.Bold else FontWeight.Normal)
+                    if (anchor == current) Text("כאן אתה", fontSize = 12.sp, color = colors.muted,
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag("siddur_section_current"))
                 }
             }
         }
@@ -324,17 +335,17 @@ private fun FlowBlockView(block: SiddurFlowBlock, baseSize: Float, lineSpacing: 
     val fontSize = baseSize + 2f
     val text = if (nikud) block.text else com.example.ui.util.HebrewTextNormalizer.stripMarks(block.text)
     Column(Modifier.fillMaxWidth()) {
-        block.condition?.let { Text(it, fontSize = 12.sp, color = accent, modifier = Modifier.padding(bottom = 3.dp)) }
+        block.condition?.let { Text(it, fontSize = 12.sp, color = accent, fontFamily = com.example.ui.theme.FrankRuhlFontFamily, modifier = Modifier.padding(bottom = 3.dp)) }
         when (block.kind) {
             "heading" -> Text(text, fontFamily = family, fontSize = (fontSize * 1.15f).sp, color = colors.ink,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp))
-            "note" -> Text(text, fontFamily = family, fontSize = (fontSize * .68f).sp, color = colors.muted,
+            "note" -> Text(text, fontFamily = com.example.ui.theme.FrankRuhlFontFamily, fontSize = (fontSize * .68f).sp, color = colors.muted,
                 textAlign = TextAlign.Center, lineHeight = (fontSize * .68f * 1.5f).sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp))
             "variant" -> Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                Text(block.text, fontSize = 12.sp, color = colors.muted)
+                Text(block.text, fontSize = 12.sp, color = colors.muted, fontFamily = com.example.ui.theme.FrankRuhlFontFamily)
                 block.options.forEach { o ->
-                    Row { Text(o.label, fontSize = 12.sp, color = colors.muted, modifier = Modifier.padding(end = 8.dp))
+                    Row { Text(o.label, fontSize = 12.sp, color = colors.muted, fontFamily = com.example.ui.theme.FrankRuhlFontFamily, modifier = Modifier.padding(end = 8.dp))
                         Text(o.text, fontFamily = family, fontSize = (fontSize * .9f).sp, color = colors.ink, lineHeight = (fontSize * 1.45f).sp) }
                 }
             }
