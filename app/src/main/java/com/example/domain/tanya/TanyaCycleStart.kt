@@ -9,7 +9,7 @@ internal object TanyaCycleStart {
     private val chapterRef = Regex("Tanya, Part I; Likkutei Amarim (\\d+):(\\d+)(?:-(\\d+))?")
     private val forewordRef = Regex("Tanya, Part I; Likkutei Amarim, Compiler's Foreword (\\d+)(?:-(\\d+))?")
     private val marker = Regex("\\[(\\d+):(\\d+)\\]")
-    private val limits = listOf(18, 14, 15, 14, 13, 12, 16, 11, 8, 8, 8, 13, 14, 8, 12, 11, 8, 14, 14, 8, 9, 8, 14)
+    private val limits = listOf(18, 14, 15, 14, 13, 12, 16, 11, 8, 8, 8, 13, 14, 8, 12, 11, 8, 14, 14, 8, 9, 8, 14, 18, 15)
     private data class Row(val line: TanyaSourceLine, val sections: List<Int>, val columns: List<List<Row>> = emptyList())
 
     private val rows: List<Row> by lazy {

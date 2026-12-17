@@ -19,10 +19,10 @@ class TanyaCycleStartTest {
         if (line.columns.isEmpty()) listOf(line) else line.columns.flatten().flatMap { leaves(it) }
     private fun active(lines: List<TanyaSourceLine>) = lines.flatMap { leaves(it) }
         .filterNot { it.isCatchword }.flatMap { l -> l.text.split(' ').filterIndexed { i, _ -> i in (l.activeWordIndices ?: emptySet()) } }.joinToString(" ")
-    @Test fun sixtyFourCompleteOfflineDaysFollowTheLeapYearCycle() = runBlocking {
+    @Test fun seventyOneCompleteOfflineDaysFollowTheLeapYearCycle() = runBlocking {
         val repo = TanyaRepository(ApplicationProvider.getApplicationContext<Context>())
         val start = LocalDate.of(2026, 11, 29)
-        repeat(64) { offset ->
+        repeat(71) { offset ->
             val date = start.plusDays(offset.toLong())
             val lesson = repo.getDailyTanyaLesson(date)!!
             assertEquals(date.toString(), lesson.date)
@@ -35,13 +35,25 @@ class TanyaCycleStartTest {
         }
         assertEquals("Tanya, Part I; Likkutei Amarim, Compiler's Foreword 13-15", repo.getDailyTanyaLesson(LocalDate.of(2026, 12, 3))!!.fullRef)
         assertEquals("Tanya, Part I; Likkutei Amarim 1:1-12", repo.getDailyTanyaLesson(LocalDate.of(2026, 12, 4))!!.fullRef)
-        val last = repo.getDailyTanyaLesson(LocalDate.of(2027, 1, 31))!!
-        assertEquals("כג שבט", last.hebrewDate)
-        assertEquals("Tanya, Part I; Likkutei Amarim 23:13-14", last.fullRef)
+        val chapter23 = VerifiedTanyaPrint.fullPagesForReference(repo.getDailyTanyaLesson(LocalDate.of(2027, 1, 31))!!.fullRef)
+        assertEquals(listOf(57, 58), chapter23.map { it.page }.distinct())
+        assertTrue(active(chapter23).endsWith("בו למעשה כמ\"ש לקמן:"))
+        val chapter24 = repo.getDailyTanyaLesson(LocalDate.of(2027, 2, 1))!!
+        assertEquals("Tanya, Part I; Likkutei Amarim 24:1-18", chapter24.fullRef)
+        val pages24 = VerifiedTanyaPrint.fullPagesForReference(chapter24.fullRef)
+        assertEquals(listOf(58, 59, 60, 61), pages24.map { it.page }.distinct())
+        assertTrue(active(pages24).startsWith("פרק כד וזה לעומת זה"))
+        assertTrue(active(pages24).endsWith("נקראים קיא צואה כנודע:"))
+        assertTrue(pages24.any { it.page == 61 && it.columns.size == 2 && it.columns[0].first().footnoteWordIndices.isNotEmpty() })
+        val last = repo.getDailyTanyaLesson(LocalDate.of(2027, 2, 7))!!
+        assertEquals("ל שבט", last.hebrewDate)
+        assertEquals("Tanya, Part I; Likkutei Amarim 25:15", last.fullRef)
         val lastPages = VerifiedTanyaPrint.fullPagesForReference(last.fullRef)
-        assertEquals(listOf(57, 58), lastPages.map { it.page }.distinct())
-        assertTrue(active(lastPages).startsWith("ומזה יוכל המשכיל"))
-        assertTrue(active(lastPages).endsWith("בו למעשה כמ\"ש לקמן:"))
+        assertEquals(listOf(63, 64), lastPages.map { it.page }.distinct())
+        assertTrue(active(lastPages).startsWith("ובזה יובן למה צוה"))
+        assertTrue(active(lastPages).endsWith("עת ובכל שעה כנ\"ל:"))
+        // Chapter 26 is printed as grey context only.
+        assertFalse(active(lastPages).contains("ברם"))
     }
 
     @Test fun midParagraphBoundariesMatchThePrintedDailyDivision() = runBlocking {
@@ -109,8 +121,23 @@ class TanyaCycleStartTest {
     }
     @Test fun unpreparedDaysFailClosedAndPartNumbersNeverCollide() {
         assertTrue(VerifiedTanyaPrint.fullPagesForReference("Tanya, Part I; Likkutei Amarim 23:15").isEmpty())
-        assertTrue(VerifiedTanyaPrint.fullPagesForReference("Tanya, Part I; Likkutei Amarim 24:1").isEmpty())
+        assertTrue(VerifiedTanyaPrint.fullPagesForReference("Tanya, Part I; Likkutei Amarim 25:16").isEmpty())
+        assertTrue(VerifiedTanyaPrint.fullPagesForReference("Tanya, Part I; Likkutei Amarim 26:1").isEmpty())
         assertTrue(VerifiedTanyaPrint.fullPagesForReference("Tanya, Part I; Likkutei Amarim 1:1-19").isEmpty())
         assertFalse(VerifiedTanyaPrint.fullPagesForReference("Tanya, Part IV; Iggeret HaKodesh 23:1-3").isEmpty())
+    }
+    @Test fun adjacentShevatDaysMeetWithoutGapOrOverlap() = runBlocking {
+        val repo = TanyaRepository(ApplicationProvider.getApplicationContext<Context>())
+        val expected = listOf("24:1-18" to "וזה לעומת זה", "25:1-3" to "וזהו שכתוב", "25:4-5" to "ואף שהאומר", "25:6" to "והן בבחי",
+            "25:7-9" to "וכיוצא באלו", "25:10-14" to "ויחוד זה", "25:15" to "ובזה יובן")
+        var previous = ""
+        expected.forEachIndexed { i, (ref, start) ->
+            val lesson = repo.getDailyTanyaLesson(LocalDate.of(2027, 2, 1 + i))!!
+            assertEquals("Tanya, Part I; Likkutei Amarim $ref", lesson.fullRef)
+            val text = active(VerifiedTanyaPrint.fullPagesForReference(lesson.fullRef)).removePrefix("פרק כד ").removePrefix("פרק כה ")
+            assertTrue("$ref: " + text.take(30), text.startsWith(start))
+            assertFalse(previous.isNotEmpty() && previous.contains(text.take(40)))
+            previous = text
+        }
     }
 }
