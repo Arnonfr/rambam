@@ -32,4 +32,18 @@ class RambamScheduleCoverageTest {
         // "Tefillin, Mezuzah and the Torah Scroll 3" was read as chapter 1 plus a stray entry.
         assertEquals(listOf("tefillin" to 3), lesson(LocalDate.of(2026, 4, 23), "one").chapters.map { it.sectionId to it.chapterNumber })
     }
+
+    @Test fun orderOfPrayerUsesItsOwnFiveParts() {
+        val first = LocalDate.of(2027, 2, 11)
+        val parts = (0L..2L).flatMap { lesson(first.plusDays(it), "three").chapters }
+        assertEquals(
+            listOf("milah_2", "milah_3", "order_of_prayer_1", "order_of_prayer_2", "order_of_prayer_3",
+                "order_of_prayer_4", "order_of_prayer_5", "shabbat_1", "shabbat_2"),
+            parts.map { "${it.sectionId}_${it.chapterNumber}" }
+        )
+        assertEquals(
+            listOf("חלק א׳", "חלק ב׳", "חלק ג׳", "חלק ד׳", "חלק ה׳"),
+            parts.filter { it.sectionId == "order_of_prayer" }.map { it.chapterHebrew }
+        )
+    }
 }

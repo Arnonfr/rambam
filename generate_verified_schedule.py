@@ -17,7 +17,7 @@ hebcal_to_section = {
     
     'Reading the Shema': ('ahava', 'keriat_shema', 'הלכות קריאת שמע'),
     'Prayer and the Priestly Blessing': ('ahava', 'tefilah', 'הלכות תפילה וברכת כהנים'),
-    'The Order of Prayer': ('ahava', 'tefilah', 'הלכות תפילה וברכת כהנים'),
+    'The Order of Prayer': ('ahava', 'order_of_prayer', 'סדר התפילה'),
     'Tefillin': ('ahava', 'tefillin', 'הלכות תפילין ומזוזה וספר תורה'),
     'Mezuzah and the Torah Scroll': ('ahava', 'tefillin', 'הלכות תפילין ומזוזה וספר תורה'),
     'Tefillin, Mezuzah and the Torah Scroll': ('ahava', 'tefillin', 'הלכות תפילין ומזוזה וספר תורה'),

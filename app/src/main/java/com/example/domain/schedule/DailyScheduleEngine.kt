@@ -50,12 +50,10 @@ class DailyScheduleEngine(private val context: Context) {
         "כ״א", "כ״ב", "כ״ג", "כ״ד", "כ״ה", "כ״ו", "כ״ז", "כ״ח", "כ״ט", "ל׳"
     )
 
-    private fun formatChapterHebrew(num: Int): String {
-        return if (num in 1 until hebrewNumeralMap.size) {
-            "פרק ${hebrewNumeralMap[num]}"
-        } else {
-            "פרק $num"
-        }
+    private fun formatChapterHebrew(sectionId: String, num: Int): String {
+        val label = if (sectionId == "order_of_prayer") "חלק" else "פרק"
+        val numeral = hebrewNumeralMap.getOrNull(num)?.takeIf { it.isNotEmpty() } ?: num.toString()
+        return "$label $numeral"
     }
 
     private fun isSectionInSeferNashim(sectionId: String): Boolean {
@@ -92,7 +90,7 @@ class DailyScheduleEngine(private val context: Context) {
                                         sectionId = secId,
                                         sectionNameHebrew = secName,
                                         chapterNumber = chNum,
-                                        chapterHebrew = formatChapterHebrew(chNum),
+                                        chapterHebrew = formatChapterHebrew(secId, chNum),
                                         isBundledInSeferNashim = isSectionInSeferNashim(secId)
                                     )
                                 )
@@ -112,7 +110,7 @@ class DailyScheduleEngine(private val context: Context) {
                                         sectionId = secId,
                                         sectionNameHebrew = secName,
                                         chapterNumber = chNum,
-                                        chapterHebrew = formatChapterHebrew(chNum),
+                                        chapterHebrew = formatChapterHebrew(secId, chNum),
                                         isBundledInSeferNashim = isSectionInSeferNashim(secId)
                                     )
                                 )

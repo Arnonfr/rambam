@@ -19889,7 +19889,7 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 1
         }
       ],
@@ -19919,8 +19919,8 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 1,
           "chapter": 1
         }
@@ -19939,17 +19939,17 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 4
         }
       ],
@@ -19965,22 +19965,22 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 2,
           "chapter": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 3,
           "chapter": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 4,
           "chapter": 4
         }
@@ -19999,7 +19999,7 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 5
         },
         {
@@ -20025,8 +20025,8 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 5,
           "chapter": 5
         },
@@ -24084,7 +24084,7 @@
       "oneChapter": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 1
         }
       ],
@@ -24108,8 +24108,8 @@
       "one": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 1,
           "chapter": 1
         }
@@ -24144,7 +24144,7 @@
       "oneChapter": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 2
         }
       ],
@@ -24168,8 +24168,8 @@
       "one": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 2,
           "chapter": 2
         }
@@ -24204,7 +24204,7 @@
       "oneChapter": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 3
         }
       ],
@@ -24228,8 +24228,8 @@
       "one": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 3,
           "chapter": 3
         }
@@ -24264,12 +24264,12 @@
       "oneChapter": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 4
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 5
         }
       ],
@@ -24293,15 +24293,15 @@
       "one": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 4,
           "chapter": 4
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 5,
           "chapter": 5
         }
@@ -48173,7 +48173,7 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 1
         }
       ],
@@ -48203,8 +48203,8 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 1,
           "chapter": 1
         }
@@ -48223,17 +48223,17 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 4
         }
       ],
@@ -48249,22 +48249,22 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 2,
           "chapter": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 3,
           "chapter": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 4,
           "chapter": 4
         }
@@ -48283,7 +48283,7 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 5
         },
         {
@@ -48309,8 +48309,8 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 5,
           "chapter": 5
         },
@@ -76445,7 +76445,7 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 1
         }
       ],
@@ -76475,8 +76475,8 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 1,
           "chapter": 1
         }
@@ -76495,17 +76495,17 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 4
         }
       ],
@@ -76521,22 +76521,22 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 2,
           "chapter": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 3,
           "chapter": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 4,
           "chapter": 4
         }
@@ -76555,7 +76555,7 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 5
         },
         {
@@ -76581,8 +76581,8 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 5,
           "chapter": 5
         },
@@ -112637,7 +112637,7 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 1
         }
       ],
@@ -112667,8 +112667,8 @@
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 1,
           "chapter": 1
         }
@@ -112687,17 +112687,17 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 4
         }
       ],
@@ -112713,22 +112713,22 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 2,
           "chapter": 2
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 3,
           "chapter": 3
         },
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 4,
           "chapter": 4
         }
@@ -112747,7 +112747,7 @@
       "threeChapters": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
+          "sectionId": "order_of_prayer",
           "chapterNumber": 5
         },
         {
@@ -112773,8 +112773,8 @@
       "three": [
         {
           "bookId": "ahava",
-          "sectionId": "tefilah",
-          "sectionNameHebrew": "הלכות תפילה וברכת כהנים",
+          "sectionId": "order_of_prayer",
+          "sectionNameHebrew": "סדר התפילה",
           "chapterNumber": 5,
           "chapter": 5
         },
