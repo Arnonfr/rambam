@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -26,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -35,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.example.R
 
 private val AutoScrollSpeeds = listOf("0.5" to 12.dp, "0.75" to 18.dp, "1" to 24.dp, "1.5" to 36.dp, "2" to 48.dp)
 
@@ -96,7 +96,7 @@ internal fun ReaderAutoScrollButton(
                     })
             } else {
                 Icon(
-                    painterResource(R.drawable.ic_reader_auto_scroll), contentDescription = "התחלת גלילה אוטומטית",
+                    Icons.Filled.PlayArrow, contentDescription = "התחלת גלילה אוטומטית",
                     modifier = Modifier.size(24.dp),
                     tint = ink.copy(alpha = if (enabled && listState.canScrollForward) 1f else 0.38f)
                 )
