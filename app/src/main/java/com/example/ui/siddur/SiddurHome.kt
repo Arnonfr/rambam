@@ -60,7 +60,8 @@ fun SiddurPrayerList(
     val next = agenda.firstOrNull()
     val prayers = (SiddurService.entries.map { SiddurAgendaEntry(it.id, it.title) } +
         agenda.filter { SiddurService.byId(it.id) == null } +
-        supplementary.filterNot { it.id == "shacharit" }.map { SiddurAgendaEntry(it.id, it.title) })
+        supplementary.filterNot { it.id == "shacharit" || SiddurService.byId(it.id) != null }
+            .map { SiddurAgendaEntry(it.id, it.title) })
         .distinctBy { it.id }
     val hasShacharitAudio = BuildConfig.PRAYER_AUDIO_ENABLED && supplementary.any { it.id == "shacharit" }
     val resume = if (remembering) lastSections else emptyMap()

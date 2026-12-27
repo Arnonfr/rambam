@@ -49,6 +49,7 @@ fun siddurAgenda(date: LocalDate, now: Instant, zmanim: ZmanimDay?): List<Siddur
                     (active != SiddurService.MAARIV || beforeMorning) &&
                     (!friday || !isToday || fridayCutoff == null || now < fridayCutoff)
                 SiddurService.MAARIV -> activeMaariv == null && ((weekdayServices && !friday) || saturday)
+                SiddurService.GRACE -> false
             }
             if (service == SiddurService.MAARIV && !saturday && candlesStillUpcoming && !highlightLighting &&
                 (!isToday || active != SiddurService.MAARIV)) add(candles)

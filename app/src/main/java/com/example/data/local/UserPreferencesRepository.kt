@@ -57,6 +57,7 @@ data class UserPreferences(
     val tanyaBookShowNikud: Boolean = false,
     val sharedReaderDisplay: Boolean = true,
     val readerDisplayOverrides: Map<ReaderDisplayStudy, ReaderDisplayOverrides> = emptyMap(),
+    val showStudyCompletions: Boolean = false,
 ) {
     fun forReader(study: ReaderDisplayStudy?): UserPreferences {
         if (sharedReaderDisplay || study == null) return this
@@ -90,6 +91,7 @@ class UserPreferencesRepository(private val context: Context) {
         val READER_THEME = stringPreferencesKey("reader_theme")
         val LAST_OPENED_CHAPTER_ID = stringPreferencesKey("last_opened_chapter_id")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val SHOW_STUDY_COMPLETIONS = booleanPreferencesKey("show_study_completions")
         val VISIBLE_STUDIES = stringSetPreferencesKey("visible_studies")
         val VISIBLE_STUDIES_V2_MIGRATED = booleanPreferencesKey("visible_studies_v2_migrated")
         val CHUMASH_FONT_SIZE = floatPreferencesKey("chumash_font_size")
@@ -106,6 +108,7 @@ class UserPreferencesRepository(private val context: Context) {
     val userPreferencesFlow: Flow<UserPreferences> = context.dataStore.data
         .map { preferences ->
             UserPreferences(
+                showStudyCompletions = preferences[PreferencesKeys.SHOW_STUDY_COMPLETIONS] ?: false,
                 selectedTrack = preferences[PreferencesKeys.SELECTED_TRACK] ?: "one",
                 dayBoundary = preferences[PreferencesKeys.DAY_BOUNDARY] ?: "midnight",
                 selectedCity = preferences[PreferencesKeys.SELECTED_CITY] ?: "ירושלים",
@@ -224,6 +227,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun updateKeepScreenOn(keep: Boolean, study: ReaderDisplayStudy? = null) =
         updateDisplayPreference(PreferencesKeys.KEEP_SCREEN_ON, ::booleanPreferencesKey, keep, study)
+
+    suspend fun updateShowStudyCompletions(show: Boolean) {
+        context.dataStore.edit { it[PreferencesKeys.SHOW_STUDY_COMPLETIONS] = show }
+    }
 
     suspend fun updateVisibleStudies(studies: Set<String>) {
         context.dataStore.edit { it[PreferencesKeys.VISIBLE_STUDIES] = studies }

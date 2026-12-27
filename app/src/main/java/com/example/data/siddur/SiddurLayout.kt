@@ -29,7 +29,12 @@ data class SiddurAna(val size: Float, val lead: Float, val pairs: List<Pair<Stri
 data class SiddurRule(val double: Boolean) : SiddurPrint
 data class SiddurGuide(val text: String) : SiddurPrint
 data class SiddurColumn(val label: String, val band: SiddurBand)
-data class SiddurColumns(val lead: Float, val balanced: Boolean, val columns: List<SiddurColumn>) : SiddurPrint
+data class SiddurColumns(
+    val lead: Float,
+    val balanced: Boolean,
+    val columns: List<SiddurColumn>,
+    val rightFraction: Float = 0.5f,
+) : SiddurPrint
 
 data class SiddurFlowOption(val label: String, val text: String)
 data class SiddurFlowBlock(
@@ -55,13 +60,14 @@ data class SiddurBook(val referenceWidth: Float, val edition: String, val pages:
 }
 
 /**
- * A weekday service = a page range, optionally cut at section anchors in the continuous-reading mode.
+ * A service spans a page range, optionally cut at section anchors in continuous reading.
  */
 enum class SiddurService(val id: String, val title: String, val firstPage: Int, val lastPage: Int,
                          val startAnchor: String? = null, val endAnchor: String? = null) {
     SHACHARIT("siddur_shacharit", "שחרית לחול", 6, 86),
     MINCHA("siddur_mincha", "מנחה לחול", 96, 106, endAnchor = "maariv-weeknights"),
-    MAARIV("siddur_maariv", "ערבית לחול", 106, 118, startAnchor = "maariv-weeknights");
+    MAARIV("siddur_maariv", "ערבית לחול", 106, 118, startAnchor = "maariv-weeknights"),
+    GRACE("grace", "ברכת המזון", 88, 94);
 
     companion object {
         fun byId(id: String?) = entries.firstOrNull { it.id == id }
@@ -136,7 +142,7 @@ object SiddurRepository {
         "columns" -> SiddurColumns(o.optDouble("lead", 0.3).toFloat(), o.optBoolean("balanceRows", false),
             o.optJSONArray("columns").objects().mapNotNull { c ->
                 c.optJSONObject("band")?.let { band(it) }?.let { SiddurColumn(c.optString("label", ""), it) }
-            })
+            }, o.optDouble("rightFraction", 0.5).toFloat().coerceIn(0.2f, 0.8f))
         "text", "rubric", "repeated" -> band(o)
         else -> null
     }

@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowToast
 class HomeUnavailableTabsTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test fun prayersOpenInTesterBuildsWhilePodcastsStayBlocked() {
+    @Test fun prayersOpenWhilePodcastsStayBlocked() {
         val selections = mutableListOf<HomeTab>()
         composeRule.setContent { FloatingDarkNavBar(HomeTab.STUDY, onSelectTab = { selections.add(it) }) }
         composeRule.onNodeWithText("תפילות").performClick()

@@ -34,6 +34,15 @@ internal val SiddurService.sectionTitles: Map<String, String>
             "amidah-maariv" to "עמידה",
             "aleinu-maariv" to "עלינו לשבח",
         )
+        SiddurService.GRACE -> mapOf(
+            "grace-opening" to "לפני ברכת המזון",
+            "grace-zimun" to "זימון",
+            "grace-hazan" to "ברכת הזן",
+            "grace-nodeh" to "ברכת הארץ",
+            "grace-rachem" to "בונה ירושלים",
+            "grace-hatov" to "הטוב והמטיב",
+            "grace-harachaman" to "הרחמן",
+        )
     }
 internal fun Context.siddurPrefs() = getSharedPreferences("siddur_reader", Context.MODE_PRIVATE)
 
@@ -70,4 +79,5 @@ internal val SiddurService.defaultSectionAnchor: String
         SiddurService.SHACHARIT -> "hodu"
         SiddurService.MINCHA -> "minchah-ashrei"
         SiddurService.MAARIV -> "maariv-weeknights"
+        SiddurService.GRACE -> "grace-opening"
     }

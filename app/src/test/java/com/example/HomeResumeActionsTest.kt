@@ -7,6 +7,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.UserPreferences
+import com.example.data.local.CompletionText
+import com.example.data.local.SavedStudyCompletion
 import com.example.data.prayers.PrayerSection
 import com.example.data.prayers.PrayerService
 import com.example.data.siddur.CHANUKAH_LIGHTING_ID
@@ -17,6 +19,7 @@ import com.example.domain.zmanim.ZmanId
 import com.example.domain.zmanim.ZmanResult
 import com.example.domain.zmanim.ZmanimDay
 import com.example.domain.zmanim.ZmanimPreferences
+import com.example.domain.journal.UnfinishedStudies
 import com.example.ui.siddur.SiddurPrayerList
 import com.example.ui.siddur.sectionPreferenceKey
 import com.example.ui.siddur.siddurPrefs
@@ -44,22 +47,47 @@ class HomeResumeActionsTest {
     private var settingsOpened = false
     private var personalOpened = false
 
-    private fun show(savedDate: String? = null, completed: Boolean = false, personalCount: Int = 0) {
-        val state = DailyRambamUiState(
+    private fun show(
+        savedDate: String? = null,
+        completed: Boolean = false,
+        personalCount: Int = 0,
+        completionsAvailable: Boolean = false
+    ): androidx.compose.runtime.MutableState<DailyRambamUiState> {
+        val state = androidx.compose.runtime.mutableStateOf(DailyRambamUiState(
             selectedStudyDate = LocalDate.parse("2026-10-01"),
             preferences = UserPreferences(visibleStudies = setOf("tehillim")),
             bookmarkDates = savedDate?.let { mapOf("tehillim" to it) }.orEmpty(),
-            completedBookmarks = if (completed) setOf("tehillim") else emptySet())
+            completedBookmarks = if (completed) setOf("tehillim") else emptySet(),
+            unfinishedStudies = if (completionsAvailable) UnfinishedStudies(1, LocalDate.parse("2026-09-30"), true) else null,
+            savedCompletions = if (completionsAvailable) listOf(
+                SavedStudyCompletion("tehillim", "2026-09-30", "י״ט בתשרי", "תהילים", "פסוק א׳",
+                    listOf(CompletionText("1", "פסוק א׳", "טקסט", "טקסט")))
+            ) else emptyList()
+        ))
         compose.setContent {
             DailyRambamTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    MainContentList(personalPsalmCount = personalCount, onOpenPersonalPsalms = { personalOpened = true }, uiState = state, onOpenChapter = {}, onOpenDailyLesson = {},
+                    MainContentList(personalPsalmCount = personalCount, onOpenPersonalPsalms = { personalOpened = true }, uiState = state.value, onOpenChapter = {}, onOpenDailyLesson = {},
                         onResumeReading = {}, onOpenChumash = {}, onOpenTehillim = { opened++ },
                         onOpenTanya = {}, onOpenMitzvah = {}, onOpenSettings = { settingsOpened = true },
                         onResumeStudy = { resumed = it })
                 }
             }
         }
+        return state
+    }
+
+    @Test fun completionsOnlyAppearAfterOptIn() {
+        val state = show(completionsAvailable = true)
+        val summary = compose.onNodeWithTag("home_unfinished_studies")
+        val saved = compose.onNodeWithContentDescription("פתח שיעורים להשלים")
+        summary.assertDoesNotExist()
+        saved.assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(preferences = state.value.preferences.copy(showStudyCompletions = true))
+        }
+        summary.assertExists()
+        saved.assertExists()
     }
 
     @Test fun fridayChanukahLightingLeadsOnePrayerListWithNoDuplicateShacharit() {

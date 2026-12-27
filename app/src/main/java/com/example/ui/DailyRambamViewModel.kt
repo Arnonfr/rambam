@@ -185,7 +185,11 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             val saved = withContext(Dispatchers.IO) { studyCompletionStore.save(entry) }
             if (saved) {
                 val entries = withContext(Dispatchers.IO) { studyCompletionStore.all() }
-                _uiState.update { it.copy(savedCompletions = entries, noticeMessage = "הטקסט נשמר בשיעורים להשלים") }
+                _uiState.update {
+                    val message = if (it.preferences.showStudyCompletions) "השיעור נשמר להשלמה"
+                        else "השיעור נשמר. להצגה בבית, הפעילו ״הצגת שיעורים להשלמה״ בהעדפות"
+                    it.copy(savedCompletions = entries, noticeMessage = message)
+                }
             } else _uiState.update { it.copy(noticeMessage = "השמירה לא הצליחה. אפשר לנסות שוב") }
         }
     }
@@ -508,7 +512,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun observePreferences() {
-        if (com.example.BuildConfig.DEBUG) viewModelScope.launch {
+        viewModelScope.launch {
             prefsRepository.showNewPrayersBadge.collect { show ->
                 _uiState.update { it.copy(showNewPrayersBadge = show) }
             }
@@ -517,10 +521,13 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
             var previous: UserPreferences? = null
             prefsRepository.userPreferencesFlow.collectLatest { prefs ->
                 history.syncEnrollment(visibleTracks(prefs), calculateEffectiveToday(prefs).toString())
-                val reloadLessons = previous?.copy(tehillimShowNikud = prefs.tehillimShowNikud) != prefs
+                val reloadLessons = previous?.copy(
+                    tehillimShowNikud = prefs.tehillimShowNikud,
+                    showStudyCompletions = prefs.showStudyCompletions
+                ) != prefs
                 previous = prefs
                 _uiState.update { it.copy(preferences = prefs) }
-                // Displaying vowels changes the current text in place and keeps the reader open.
+                // Vowel and home visibility changes do not require reloading the lessons.
                 if (reloadLessons) {
                     refreshDailyLesson()
                     observeLatestPosition()
@@ -1172,8 +1179,7 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun selectHomeTab(tab: HomeTab) {
-        // Prayers (siddur review) is reachable in debug builds only; podcasts stay closed.
-        if (tab != HomeTab.STUDY && !(tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG)) return
+        if (tab == HomeTab.PODCASTS) return
         if (_uiState.value.selectedTab == tab) return
         _uiState.update { it.copy(selectedTab = tab) }
         if (tab == HomeTab.PRAYERS) viewModelScope.launch { prefsRepository.recordPrayersTabVisit() }
@@ -1181,6 +1187,10 @@ class DailyRambamViewModel(application: Application) : AndroidViewModel(applicat
 
     fun setShowEditStudySheet(show: Boolean) {
         _uiState.update { it.copy(showEditStudySheet = show) }
+    }
+
+    fun setShowStudyCompletions(show: Boolean) {
+        viewModelScope.launch { prefsRepository.updateShowStudyCompletions(show) }
     }
 
     fun toggleStudyVisibility(studyKey: String) {

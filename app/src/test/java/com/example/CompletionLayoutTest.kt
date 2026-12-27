@@ -81,4 +81,32 @@ class CompletionLayoutTest {
         compose.runOnIdle { assertNull(saved) }
         compose.onNodeWithTag("finish_saved_completion").assertIsDisplayed()
     }
+
+    @Test fun autoScrollMovesTheTextAndOffersSpeedWhileRunning() {
+        show()
+        val menu = compose.onNodeWithTag("manual_completion_menu")
+        val toggle = compose.onNodeWithTag("toggle_reader_auto_scroll")
+        val faster = compose.onNodeWithTag("reader_auto_scroll_speed_4")
+        val firstBlock = compose.onNodeWithTag("completion_text_0", useUnmergedTree = true)
+        val initialTop = firstBlock.fetchSemanticsNode().boundsInRoot.top
+        menu.performClick()
+        faster.assertDoesNotExist()
+
+        compose.mainClock.autoAdvance = false
+        toggle.performClick()
+        compose.mainClock.advanceTimeBy(500)
+        menu.assertTextContains("×1")
+        assertTrue(firstBlock.fetchSemanticsNode().boundsInRoot.top < initialTop)
+
+        menu.performClick()
+        compose.mainClock.advanceTimeBy(250)
+        faster.performClick()
+        compose.mainClock.advanceTimeBy(250)
+        menu.assertTextContains("×2")
+        menu.performClick()
+        compose.mainClock.advanceTimeBy(250)
+        toggle.performClick()
+        compose.mainClock.autoAdvance = true
+        menu.assertContentDescriptionEquals("אפשרויות שיעור")
+    }
 }

@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
                                 onCityChange = { viewModel.setCity(it) },
                                 onFontFamilyChange = { viewModel.setFontFamily(it) },
                                 onToggleStudy = { viewModel.toggleStudyVisibility(it) },
+                                onShowStudyCompletionsChange = viewModel::setShowStudyCompletions,
                                 onTanyaBookViewChange = { viewModel.setTanyaBookView(it) },
                                 onOpenAttribution = { viewModel.setShowAttribution(true) },
                                 onFontSizeChange = { viewModel.setFontSize(it) },

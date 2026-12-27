@@ -96,8 +96,7 @@ fun MainContentList(
 ) {
     val servicePlayback by com.example.data.prayers.audio.StudyPlaybackStatus.state.collectAsState()
     val activePlayback = playback ?: servicePlayback
-    // The prayers tab (siddur in page form) is open for review in debug builds only.
-    if (uiState.selectedTab == HomeTab.PODCASTS || (uiState.selectedTab == HomeTab.PRAYERS && !com.example.BuildConfig.DEBUG)) {
+    if (uiState.selectedTab == HomeTab.PODCASTS) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("בבניה", fontSize = 22.sp, color = Color.Black)
         }
@@ -227,7 +226,7 @@ fun MainContentList(
                     }
                 }
             }
-            uiState.unfinishedStudies?.let { unfinished ->
+            uiState.unfinishedStudies?.takeIf { uiState.preferences.showStudyCompletions }?.let { unfinished ->
                 item(key = "unfinished_studies") {
                     Row(Modifier.fillMaxWidth().background(Color(0xFFF7F5FB)).heightIn(min = 48.dp)
                         .clickable(role = Role.Button) { onOpenJournal(unfinished.latestDate) }
@@ -385,8 +384,12 @@ fun MainContentList(
                     uiProgress = uiState.studyProgress[card.track],
                     onResume = { onResumeStudy(card.track) },
                     onOpenPersonalPsalms = onOpenPersonalPsalms.takeIf { card.track == "tehillim" && personalPsalmCount > 0 })
-                val completions = uiState.savedCompletions.filter { it.track == card.track }
-                if (completions.isNotEmpty()) SavedCompletionsStrip(card.color, completions, onOpenCompletion, onRemoveCompletion)
+                if (uiState.preferences.showStudyCompletions) {
+                    val completions = uiState.savedCompletions.filter { it.track == card.track }
+                    if (completions.isNotEmpty()) {
+                        SavedCompletionsStrip(card.color, completions, onOpenCompletion, onRemoveCompletion)
+                    }
+                }
             }
         }
     }
@@ -537,13 +540,13 @@ fun FloatingDarkNavBar(
                     val active = selectedTab == tab
                     Box(Modifier.weight(1f).fillMaxHeight().padding(4.dp)
                         .background(if (active) Color.White else Color.Transparent, RoundedCornerShape(24.dp))
-                        .clickable { if (tab == HomeTab.STUDY || (tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG)) onSelectTab(tab) else constructionToast.show() }
+                        .clickable { if (tab == HomeTab.PODCASTS) constructionToast.show() else onSelectTab(tab) }
                         .testTag("home_tab_${tab.name}"), contentAlignment = Alignment.Center) {
                         Text(label,
                             textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 16.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             color = if (active) Color.Black else Color(0xFF777777))
-                        if (tab == HomeTab.PRAYERS && com.example.BuildConfig.DEBUG && showNewPrayersBadge) {
+                        if (tab == HomeTab.PRAYERS && showNewPrayersBadge) {
                             Text(
                                 text = "חדש",
                                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)

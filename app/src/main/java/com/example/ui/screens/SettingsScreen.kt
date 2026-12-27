@@ -80,7 +80,8 @@ fun SettingsScreen(
     zmanimLocating: Boolean = false,
     zmanimMessage: String? = null,
     expandZmanim: Boolean = false,
-    onRateInStore: () -> Unit = {}
+    onRateInStore: () -> Unit = {},
+    onShowStudyCompletionsChange: (Boolean) -> Unit = {}
 ) {
     val analytics = com.example.data.analytics.AudioAnalytics.get(androidx.compose.ui.platform.LocalContext.current)
     val measurementEnabled by analytics.enabled.collectAsState()
@@ -167,6 +168,18 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Normal, color = SettingsInk)
                         SettingsSwitch(checked)
                     }
+                }
+
+                HorizontalDivider(color = SettingsLine.copy(alpha = 0.5f))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .toggleable(preferences.showStudyCompletions, role = Role.Switch,
+                            onValueChange = onShowStudyCompletionsChange)
+                        .testTag("settings_show_study_completions"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("הצגת שיעורים להשלמה", Modifier.weight(1f), fontSize = 14.sp, color = SettingsInk)
+                    SettingsSwitch(preferences.showStudyCompletions)
                 }
 
                 SettingsDivider()
