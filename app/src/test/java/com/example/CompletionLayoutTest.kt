@@ -105,9 +105,9 @@ class CompletionLayoutTest {
         footer.assertDoesNotExist()
         assertTrue(firstBlock.fetchSemanticsNode().boundsInRoot.top < initialTop)
 
-        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2.5f) }
         compose.mainClock.advanceTimeBy(250)
-        speedLabel.assertTextEquals("×2")
+        speedLabel.assertTextEquals("×2.5")
         control.performClick()
         compose.mainClock.advanceTimeBy(250)
         compose.mainClock.autoAdvance = true

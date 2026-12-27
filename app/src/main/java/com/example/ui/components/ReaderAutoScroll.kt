@@ -118,8 +118,8 @@ internal fun ReaderAutoScrollSpeedBar(
             Slider(
                 value = state.speed,
                 onValueChange = { state.speed = it },
-                valueRange = 0.5f..2f,
-                steps = 14,
+                valueRange = 0.5f..2.5f,
+                steps = 19,
                 modifier = Modifier.weight(1f).testTag("reader_auto_scroll_speed").semantics {
                     contentDescription = "מהירות גלילה"
                     stateDescription = "פי ${state.speedLabel}"

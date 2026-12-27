@@ -90,6 +90,14 @@ class HomeResumeActionsTest {
         saved.assertExists()
     }
 
+    @Test fun journalAndPreferencesButtonsHaveSeparateTouchAreas() {
+        show()
+        val journal = compose.onNodeWithTag("home_open_journal").fetchSemanticsNode().boundsInRoot
+        val preferences = compose.onNodeWithTag("home_study_preferences").fetchSemanticsNode().boundsInRoot
+        assertEquals(journal.center.y, preferences.center.y, 1f)
+        org.junit.Assert.assertTrue(journal.left > preferences.right)
+    }
+
     @Test fun fridayChanukahLightingLeadsOnePrayerListWithNoDuplicateShacharit() {
         val date = LocalDate.of(2026, 12, 4)
         val zone = ZoneId.of("Asia/Jerusalem")

@@ -192,37 +192,45 @@ fun MainContentList(
     ) {
         if (uiState.selectedTab == HomeTab.STUDY) {
             item(key = "study_preferences_header") {
+                val actionStyle = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium
+                )
+                val actionColors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF575757))
                 Row(
                     modifier = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "השיעורים שלי",
+                        modifier = Modifier.weight(1f),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color(0xFF575757)
+                        color = Color(0xFF575757),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.weight(1f))
                     TextButton(
                         onClick = { onOpenJournal(null) },
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Black),
+                        colors = actionColors,
                         modifier = Modifier.testTag("home_open_journal")
                     ) {
                         StudyLineIcon("hayom_yom", Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("יומן הלימוד שלי", fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text("יומן הלימוד שלי", style = actionStyle, maxLines = 1)
                     }
+                    Spacer(Modifier.width(4.dp))
+                    VerticalDivider(Modifier.height(16.dp), color = Color(0xFFE1DFDB))
+                    Spacer(Modifier.width(4.dp))
                     TextButton(
                         onClick = onOpenSettings,
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF686868)),
+                        colors = actionColors,
                         modifier = Modifier.testTag("home_study_preferences")
                     ) {
                         Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("העדפות", fontSize = 12.sp, fontWeight = FontWeight.Normal)
+                        Text("העדפות", style = actionStyle, maxLines = 1)
                     }
                 }
             }
