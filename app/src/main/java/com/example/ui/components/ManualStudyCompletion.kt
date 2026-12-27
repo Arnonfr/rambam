@@ -8,29 +8,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.data.local.SavedStudyCompletion
 import com.example.domain.content.CompletionBoundary
 import com.example.domain.content.CompletionReaderRow
 import kotlinx.coroutines.launch
-
-private val AutoScrollSpeeds = listOf("0.5" to 12.dp, "0.75" to 18.dp, "1" to 24.dp, "1.5" to 36.dp, "2" to 48.dp)
 
 private data class CompletionDraft(
     val markerIndex: Int, val markerY: Int, val startIndex: Int,
@@ -39,6 +31,7 @@ private data class CompletionDraft(
 
 @Stable
 class ManualStudyCompletionState {
+    internal val autoScroll = ReaderAutoScrollState()
     internal val textLayouts = mutableMapOf<Int, TextLayoutResult>()
     internal val textTops = mutableMapOf<Int, Float>()
     fun measure(index: Int, layout: TextLayoutResult) { textLayouts[index] = layout }
@@ -65,31 +58,6 @@ fun BoxScope.ManualStudyCompletionControls(
     onSave: (SavedStudyCompletion) -> Unit
 ) {
     var menuOpen by remember(state) { mutableStateOf(false) }
-    var autoScrolling by remember(state) { mutableStateOf(false) }
-    var speedIndex by rememberSaveable { mutableIntStateOf(2) }
-    val pixelsPerSecond = with(LocalDensity.current) { AutoScrollSpeeds[speedIndex].second.toPx() }
-    val currentSpeed by rememberUpdatedState(pixelsPerSecond)
-
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { autoScrolling = false }
-    LaunchedEffect(state, listState, autoScrolling, enabled) {
-        if (!autoScrolling) return@LaunchedEffect
-        try {
-            if (enabled) {
-                listState.scroll {
-                    var previousFrame = withFrameNanos { it }
-                    // A manual drag or another scroll request cancels this scroll mutation.
-                    while (listState.canScrollForward) {
-                        val frame = withFrameNanos { it }
-                        val elapsed = (frame - previousFrame).coerceIn(0L, 50_000_000L)
-                        scrollBy(currentSpeed * (elapsed / 1_000_000_000f))
-                        previousFrame = frame
-                    }
-                }
-            }
-        } finally {
-            autoScrolling = false
-        }
-    }
     var draft by remember(studyDate, track, rows) { mutableStateOf<CompletionDraft?>(null) }
     var message by remember(studyDate, track) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -97,7 +65,7 @@ fun BoxScope.ManualStudyCompletionControls(
 
     fun preview() {
         menuOpen = false
-        autoScrolling = false
+        state.autoScroll.running = false
         scope.launch {
             val info = listState.layoutInfo
             val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
@@ -133,47 +101,14 @@ fun BoxScope.ManualStudyCompletionControls(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     Box(Modifier.align(Alignment.TopEnd).size(52.dp)) {
-        IconButton(onClick = { menuOpen = true },
-            enabled = enabled && (rows.isNotEmpty() || autoScrolling || listState.canScrollForward),
+        IconButton(onClick = { menuOpen = true }, enabled = enabled && rows.isNotEmpty(),
             modifier = Modifier.fillMaxSize().testTag("manual_completion_menu")) {
-            if (autoScrolling) {
-                val speed = AutoScrollSpeeds[speedIndex].first
-                Text("×$speed", fontSize = 13.sp, modifier = Modifier.semantics {
-                    contentDescription = "מהירות גלילה $speed"
-                })
-            } else {
-                Icon(Icons.Default.MoreVert, contentDescription = "אפשרויות שיעור", modifier = Modifier.size(26.dp))
-            }
+            Icon(Icons.Default.MoreVert, contentDescription = "אפשרויות שיעור", modifier = Modifier.size(26.dp))
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(text = { Text("שמור להשלמה בהמשך", textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth()) }, onClick = ::preview,
-                modifier = Modifier.testTag("save_for_later"), enabled = rows.isNotEmpty())
-            DropdownMenuItem(
-                text = { Text(if (autoScrolling) "עצירת גלילה אוטומטית" else "גלילה אוטומטית") },
-                onClick = {
-                    autoScrolling = !autoScrolling
-                    menuOpen = false
-                },
-                enabled = autoScrolling || listState.canScrollForward,
-                modifier = Modifier.testTag("toggle_reader_auto_scroll")
-            )
-            if (autoScrolling) {
-                HorizontalDivider()
-                Text("מהירות גלילה", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium)
-                AutoScrollSpeeds.forEachIndexed { index, (label, _) ->
-                    DropdownMenuItem(
-                        text = { Text("×$label") },
-                        trailingIcon = { if (speedIndex == index) Text("✓") },
-                        onClick = {
-                            speedIndex = index
-                            menuOpen = false
-                        },
-                        modifier = Modifier.testTag("reader_auto_scroll_speed_$index")
-                    )
-                }
-            }
+                modifier = Modifier.testTag("save_for_later"))
         }
     }
 

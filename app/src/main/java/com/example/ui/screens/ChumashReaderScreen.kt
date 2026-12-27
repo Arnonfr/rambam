@@ -6,6 +6,7 @@ import com.example.data.local.CompletionText
 import com.example.data.local.SavedStudyCompletion
 import com.example.domain.content.CompletionReaderRow
 import com.example.ui.components.ManualStudyCompletionControls
+import com.example.ui.components.ReaderAutoScrollButton
 import com.example.ui.components.rememberManualStudyCompletionState
 
 import android.app.Activity
@@ -523,6 +524,7 @@ fun ChumashReaderScreen(
                 accentColor = accentColor,
                 scrollProgress = scrollProgress,
                 readerTheme = preferences.readerTheme,
+                autoScroll = { ReaderAutoScrollButton(manualCompletion.autoScroll, listState, preferences.readerTheme) },
                 modifier = Modifier.align(Alignment.TopCenter),
                 trailingAction = if (!shnayimMikra) null else ({
                     ShnayimMikraScopeToggle(preferences.shnayimMikraScope, accentColor, preferences.readerTheme,

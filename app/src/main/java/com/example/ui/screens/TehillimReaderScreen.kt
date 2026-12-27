@@ -6,6 +6,7 @@ import com.example.data.local.CompletionText
 import com.example.data.local.SavedStudyCompletion
 import com.example.domain.content.CompletionReaderRow
 import com.example.ui.components.ManualStudyCompletionControls
+import com.example.ui.components.ReaderAutoScrollButton
 import com.example.ui.components.rememberManualStudyCompletionState
 
 import android.app.Activity
@@ -431,6 +432,7 @@ fun TehillimReaderScreen(
                 accentColor = Color(0xFF9FDEEF),
                 scrollProgress = scrollProgress,
                 readerTheme = preferences.readerTheme,
+                autoScroll = { ReaderAutoScrollButton(manualCompletion.autoScroll, listState, preferences.readerTheme) },
                 modifier = Modifier.align(Alignment.TopCenter),
                 trailingAction = {
                     onOpenPersonalPsalms?.let { TehillimScopeToggle(personal = false, preferences.readerTheme, it) }

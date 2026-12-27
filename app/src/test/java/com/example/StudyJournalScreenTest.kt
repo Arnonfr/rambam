@@ -108,7 +108,8 @@ class StudyJournalScreenTest {
         compose.setContent { DailyRambamTheme {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
             MainContentList(onOpenJournal = { date = it }, uiState = DailyRambamUiState(selectedStudyDate = today, effectiveToday = today,
-                preferences = UserPreferences(visibleStudies = visible), unfinishedStudies = UnfinishedStudies(2, today.minusDays(1), true)),
+                preferences = UserPreferences(visibleStudies = visible, showStudyCompletions = true),
+                unfinishedStudies = UnfinishedStudies(2, today.minusDays(1), true)),
                 onOpenChapter = {}, onOpenDailyLesson = {}, onResumeReading = {}, onOpenChumash = {}, onOpenTehillim = {},
                 onOpenTanya = {}, onOpenMitzvah = {}, onOpenSettings = {})
             }

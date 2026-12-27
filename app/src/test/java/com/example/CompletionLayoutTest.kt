@@ -84,29 +84,31 @@ class CompletionLayoutTest {
 
     @Test fun autoScrollMovesTheTextAndOffersSpeedWhileRunning() {
         show()
-        val menu = compose.onNodeWithTag("manual_completion_menu")
-        val toggle = compose.onNodeWithTag("toggle_reader_auto_scroll")
+        val control = compose.onNodeWithTag("reader_auto_scroll")
+        val stop = compose.onNodeWithTag("stop_reader_auto_scroll")
         val faster = compose.onNodeWithTag("reader_auto_scroll_speed_4")
         val firstBlock = compose.onNodeWithTag("completion_text_0", useUnmergedTree = true)
         val initialTop = firstBlock.fetchSemanticsNode().boundsInRoot.top
-        menu.performClick()
+        val menu = compose.onNodeWithTag("manual_completion_menu")
+        assertFalse(control.fetchSemanticsNode().boundsInRoot.overlaps(menu.fetchSemanticsNode().boundsInRoot))
+        control.assertContentDescriptionEquals("התחלת גלילה אוטומטית")
         faster.assertDoesNotExist()
 
         compose.mainClock.autoAdvance = false
-        toggle.performClick()
+        control.performClick()
         compose.mainClock.advanceTimeBy(500)
-        menu.assertTextContains("×1")
+        control.assertTextContains("×1")
         assertTrue(firstBlock.fetchSemanticsNode().boundsInRoot.top < initialTop)
 
-        menu.performClick()
+        control.performClick()
         compose.mainClock.advanceTimeBy(250)
         faster.performClick()
         compose.mainClock.advanceTimeBy(250)
-        menu.assertTextContains("×2")
-        menu.performClick()
+        control.assertTextContains("×2")
+        control.performClick()
         compose.mainClock.advanceTimeBy(250)
-        toggle.performClick()
+        stop.performClick()
         compose.mainClock.autoAdvance = true
-        menu.assertContentDescriptionEquals("אפשרויות שיעור")
+        control.assertContentDescriptionEquals("התחלת גלילה אוטומטית")
     }
 }

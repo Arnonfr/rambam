@@ -68,7 +68,8 @@ fun StudyCompletionReaderScreen(
             }
             CompactReaderHeader("${entry.title} · השלמה", entry.dateLabel, Color(0xFF6D52A0),
                 if (entry.blocks.isEmpty()) 0f else listState.firstVisibleItemIndex.toFloat() / entry.blocks.size,
-                preferences.readerTheme, Modifier.align(Alignment.TopCenter))
+                preferences.readerTheme, Modifier.align(Alignment.TopCenter),
+                autoScroll = { ReaderAutoScrollButton(manual.autoScroll, listState, preferences.readerTheme) })
             ManualStudyCompletionControls(manual, listState, rows, entry.track, entry.studyDate,
                 entry.dateLabel, entry.title, cutAtMiddle = entry.track in listOf("tanya", "hayom_yom"), onSave = onSave)
             Surface(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding(),

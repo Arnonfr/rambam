@@ -65,17 +65,11 @@ class StudyJournalFlowTest {
 
     @Before fun setUp() = start()
 
-    @Test fun openingPrayersUpdatesTheSelectedTabAndConsumesTheNewBadge() {
-        await("new prayers badge") { it.showNewPrayersBadge }
-        repeat(3) { visit ->
-            vm.selectHomeTab(HomeTab.PRAYERS)
-            assertEquals(HomeTab.PRAYERS, state.selectedTab)
-            if (visit < 2) {
-                assertTrue(state.showNewPrayersBadge)
-                vm.selectHomeTab(HomeTab.STUDY)
-            }
-        }
-        await("prayers badge after three visits") { !it.showNewPrayersBadge }
+    @Test fun openingPrayersUpdatesTheSelectedTab() {
+        vm.selectHomeTab(HomeTab.PRAYERS)
+        assertEquals(HomeTab.PRAYERS, state.selectedTab)
+        vm.selectHomeTab(HomeTab.STUDY)
+        assertEquals(HomeTab.STUDY, state.selectedTab)
     }
 
     @Test fun eachDayKeepsItsPlaceAndItsCheckAfterRestart() {

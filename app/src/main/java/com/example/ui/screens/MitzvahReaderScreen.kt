@@ -6,6 +6,7 @@ import com.example.data.local.CompletionText
 import com.example.data.local.SavedStudyCompletion
 import com.example.domain.content.CompletionReaderRow
 import com.example.ui.components.ManualStudyCompletionControls
+import com.example.ui.components.ReaderAutoScrollButton
 import com.example.ui.components.rememberManualStudyCompletionState
 
 import android.app.Activity
@@ -229,6 +230,7 @@ fun MitzvahReaderScreen(
                 accentColor = accent,
                 scrollProgress = scrollProgress,
                 readerTheme = preferences.readerTheme,
+                autoScroll = { ReaderAutoScrollButton(manualCompletion.autoScroll, listState, preferences.readerTheme) },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
             StoppedHereBadge(listState, if (stopKey == null) -1 else blocks.indexOfFirst { it.id == stopKey } + 1, accent, Modifier.align(Alignment.TopStart))

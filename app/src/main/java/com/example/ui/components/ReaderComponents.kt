@@ -199,6 +199,7 @@ fun CompactReaderHeader(
     scrollProgress: Float,
     readerTheme: String,
     modifier: Modifier = Modifier,
+    autoScroll: (@Composable () -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null
 ) {
     val surface = when (readerTheme) {
@@ -246,6 +247,7 @@ fun CompactReaderHeader(
                     modifier = Modifier.weight(1f)
                 )
                 trailingAction?.invoke()
+                autoScroll?.invoke()
                 Spacer(Modifier.width(36.dp))
             }
             LinearProgressIndicator(

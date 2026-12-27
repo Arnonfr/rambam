@@ -8,6 +8,7 @@ import com.example.data.local.CompletionText
 import com.example.data.local.SavedStudyCompletion
 import com.example.domain.content.CompletionReaderRow
 import com.example.ui.components.ManualStudyCompletionControls
+import com.example.ui.components.ReaderAutoScrollButton
 import com.example.ui.components.rememberManualStudyCompletionState
 
 import android.app.Activity
@@ -383,6 +384,7 @@ fun TanyaReaderScreen(
                 accentColor = if (allowPrintLayout) Color(0xFFEA78D5) else Color(0xFFB8ACF4),
                 scrollProgress = scrollProgress,
                 readerTheme = preferences.readerTheme,
+                autoScroll = { ReaderAutoScrollButton(manualCompletion.autoScroll, listState, preferences.readerTheme, enabled = !pageZoom.isZoomed) },
                 modifier = Modifier.align(Alignment.TopCenter),
                 trailingAction = if (audioPlayer == null) null else ({
                     com.example.ui.components.ReaderAudioButton(showAudio,
