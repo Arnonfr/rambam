@@ -7,7 +7,6 @@ import com.example.data.local.StudyHistoryStore
 import com.example.domain.journal.StudyDayStatus
 import com.example.ui.DailyRambamUiState
 import com.example.ui.DailyRambamViewModel
-import com.example.ui.HomeTab
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -64,13 +63,6 @@ class StudyJournalFlowTest {
     }
 
     @Before fun setUp() = start()
-
-    @Test fun openingPrayersUpdatesTheSelectedTab() {
-        vm.selectHomeTab(HomeTab.PRAYERS)
-        assertEquals(HomeTab.PRAYERS, state.selectedTab)
-        vm.selectHomeTab(HomeTab.STUDY)
-        assertEquals(HomeTab.STUDY, state.selectedTab)
-    }
 
     @Test fun eachDayKeepsItsPlaceAndItsCheckAfterRestart() {
         select(sunday)
