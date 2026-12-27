@@ -526,6 +526,7 @@ fun TehillimReaderScreen(
                     onTypographyClick = { showTypographySheet = true },
                     readerTheme = preferences.readerTheme,
                     onNextDay = onNextDay,
+                    autoScroll = manualCompletion.autoScroll,
                     onPrevDay = onPrevDay
                 )
             }

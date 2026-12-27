@@ -254,6 +254,7 @@ fun MitzvahReaderScreen(
                 onTypographyClick = { showTypographySheet = true },
                 readerTheme = preferences.readerTheme,
                 onNextDay = onNextDay,
+                autoScroll = manualCompletion.autoScroll,
                 onPrevDay = onPrevDay,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
             )

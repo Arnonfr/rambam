@@ -72,14 +72,19 @@ fun StudyCompletionReaderScreen(
                 autoScroll = { ReaderAutoScrollButton(manual.autoScroll, listState, preferences.readerTheme) })
             ManualStudyCompletionControls(manual, listState, rows, entry.track, entry.studyDate,
                 entry.dateLabel, entry.title, cutAtMiddle = entry.track in listOf("tanya", "hayom_yom"), onSave = onSave)
-            Surface(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding(),
-                color = background, shadowElevation = 4.dp) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Button(onClick = onCompleted, modifier = Modifier.fillMaxWidth().testTag("finish_saved_completion")) {
-                        Text("השלמתי את השיעור")
-                    }
-                    TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth().testTag("back_saved_completion")) {
-                        Text("חזרה לשיעורים")
+            val footerModifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+            if (manual.autoScroll.running) {
+                ReaderAutoScrollSpeedBar(manual.autoScroll, preferences.readerTheme, footerModifier)
+            } else {
+                Surface(modifier = footerModifier,
+                    color = background, shadowElevation = 4.dp) {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Button(onClick = onCompleted, modifier = Modifier.fillMaxWidth().testTag("finish_saved_completion")) {
+                            Text("השלמתי את השיעור")
+                        }
+                        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth().testTag("back_saved_completion")) {
+                            Text("חזרה לשיעורים")
+                        }
                     }
                 }
             }

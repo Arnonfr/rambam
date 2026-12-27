@@ -33,6 +33,31 @@ class ReaderCorrectionsTest {
     val compose = createComposeRule()
     @get:Rule val hostAndCompose = withComposeHost(compose)
 
+    @Test fun speedSliderReplacesAndRestoresTheStudyDateBar() {
+        val autoScroll = ReaderAutoScrollState(mutableFloatStateOf(1f))
+        compose.setContent {
+            DailyRambamTheme {
+                FloatingReaderBar("", "כ״ט בתשרי", 0f, {}, {}, {}, "light", {}, {}, autoScroll = autoScroll)
+            }
+        }
+        val date = compose.onNodeWithTag("reader_bottom_date_picker_button")
+        val previous = compose.onNodeWithTag("reader_prev_day_button")
+        val next = compose.onNodeWithTag("reader_next_day_button")
+        val slider = compose.onNodeWithTag("reader_auto_scroll_speed")
+        date.assertExists()
+        slider.assertDoesNotExist()
+        compose.runOnIdle { autoScroll.running = true }
+        date.assertDoesNotExist()
+        previous.assertDoesNotExist()
+        next.assertDoesNotExist()
+        slider.assertIsDisplayed()
+        compose.runOnIdle { autoScroll.running = false }
+        date.assertExists()
+        previous.assertExists()
+        next.assertExists()
+        slider.assertDoesNotExist()
+    }
+
     @Test fun `nested editorial notes and citations shrink without altering the source or its emphasis`() {
         val source = buildAnnotatedString {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("א׳. ") }

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,8 +31,7 @@ private data class CompletionDraft(
 )
 
 @Stable
-class ManualStudyCompletionState {
-    internal val autoScroll = ReaderAutoScrollState()
+class ManualStudyCompletionState internal constructor(internal val autoScroll: ReaderAutoScrollState) {
     internal val textLayouts = mutableMapOf<Int, TextLayoutResult>()
     internal val textTops = mutableMapOf<Int, Float>()
     fun measure(index: Int, layout: TextLayoutResult) { textLayouts[index] = layout }
@@ -39,8 +39,10 @@ class ManualStudyCompletionState {
 }
 
 @Composable
-fun rememberManualStudyCompletionState(key: Any?): ManualStudyCompletionState =
-    remember(key) { ManualStudyCompletionState() }
+fun rememberManualStudyCompletionState(key: Any?): ManualStudyCompletionState {
+    val speed = rememberSaveable { mutableFloatStateOf(1f) }
+    return remember(key) { ManualStudyCompletionState(ReaderAutoScrollState(speed)) }
+}
 
 /** Nothing is persisted on scroll. The menu opens a preview; only Save persists a remainder. */
 @Composable

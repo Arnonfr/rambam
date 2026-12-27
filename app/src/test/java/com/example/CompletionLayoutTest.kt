@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
@@ -85,30 +86,33 @@ class CompletionLayoutTest {
     @Test fun autoScrollMovesTheTextAndOffersSpeedWhileRunning() {
         show()
         val control = compose.onNodeWithTag("reader_auto_scroll")
-        val stop = compose.onNodeWithTag("stop_reader_auto_scroll")
-        val faster = compose.onNodeWithTag("reader_auto_scroll_speed_4")
+        val slider = compose.onNodeWithTag("reader_auto_scroll_speed")
+        val speedLabel = compose.onNodeWithTag("reader_auto_scroll_speed_label")
+        val footer = compose.onNodeWithTag("finish_saved_completion")
         val firstBlock = compose.onNodeWithTag("completion_text_0", useUnmergedTree = true)
         val initialTop = firstBlock.fetchSemanticsNode().boundsInRoot.top
         val menu = compose.onNodeWithTag("manual_completion_menu")
         assertFalse(control.fetchSemanticsNode().boundsInRoot.overlaps(menu.fetchSemanticsNode().boundsInRoot))
         control.assertContentDescriptionEquals("התחלת גלילה אוטומטית")
-        faster.assertDoesNotExist()
+        slider.assertDoesNotExist()
+        footer.assertExists()
 
         compose.mainClock.autoAdvance = false
         control.performClick()
         compose.mainClock.advanceTimeBy(500)
-        control.assertTextContains("×1")
+        control.assertContentDescriptionEquals("עצירת גלילה אוטומטית")
+        speedLabel.assertTextEquals("×1")
+        footer.assertDoesNotExist()
         assertTrue(firstBlock.fetchSemanticsNode().boundsInRoot.top < initialTop)
 
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }
+        compose.mainClock.advanceTimeBy(250)
+        speedLabel.assertTextEquals("×2")
         control.performClick()
         compose.mainClock.advanceTimeBy(250)
-        faster.performClick()
-        compose.mainClock.advanceTimeBy(250)
-        control.assertTextContains("×2")
-        control.performClick()
-        compose.mainClock.advanceTimeBy(250)
-        stop.performClick()
         compose.mainClock.autoAdvance = true
         control.assertContentDescriptionEquals("התחלת גלילה אוטומטית")
+        slider.assertDoesNotExist()
+        footer.assertExists()
     }
 }

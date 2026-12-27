@@ -261,7 +261,7 @@ fun CompactReaderHeader(
 }
 
 @Composable
-fun FloatingReaderBar(
+internal fun FloatingReaderBar(
     currentHalachaText: String,
     hebrewDateText: String,
     scrollProgress: Float,
@@ -276,84 +276,101 @@ fun FloatingReaderBar(
     onOpenPrayerSections: (() -> Unit)? = null,
     studyDate: String = "",
     onReturnToPrayerSection: (() -> Unit)? = null,
+    autoScroll: ReaderAutoScrollState? = null,
+) {
+    if (autoScroll?.running == true) {
+        ReaderAutoScrollSpeedBar(autoScroll, readerTheme, modifier)
+        return
+    }
+
+    val dark = readerTheme in setOf("dark", "oled")
+    val foreground = if (dark) Color.White else Color.Black
+    ReaderBottomCapsule(readerTheme, modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (onPrevDay != null) {
+                IconButton(onClick = onPrevDay,
+                    modifier = Modifier.size(44.dp).testTag("reader_prev_day_button")) {
+                    Icon(Icons.Default.KeyboardArrowRight, if (prayerNavigation) "תפילה קודמת" else "יום קודם", tint = foreground)
+                }
+            }
+            Surface(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                    .clickable(enabled = !prayerNavigation || onReturnToPrayerSection != null || onOpenPrayerSections != null,
+                        onClick = if (prayerNavigation) {
+                            onReturnToPrayerSection ?: onOpenPrayerSections ?: {}
+                        } else onOpenDatePicker)
+                    .testTag(if (onReturnToPrayerSection != null) "siddur_resume_section" else "reader_bottom_date_picker_button"),
+                color = if (dark) Color(0xFF2C3038) else Color(0xFFF3F4F5),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center) {
+                    if (!prayerNavigation) {
+                        Icon(Icons.Default.CalendarMonth, "מעבר ליום אחר",
+                            tint = foreground, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (prayerNavigation) hebrewDateText else
+                        com.example.ui.util.HebrewDateHelper.formatReaderDate(hebrewDateText, studyDate),
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = foreground, maxLines = 1, modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center)
+                    if (!prayerNavigation || (onOpenPrayerSections != null && onReturnToPrayerSection == null)) Icon(Icons.Default.ArrowDropDown, null,
+                        tint = foreground, modifier = Modifier.size(15.dp))
+                }
+            }
+            if (onReturnToPrayerSection != null && onOpenPrayerSections != null) {
+                TextButton(onClick = onOpenPrayerSections, modifier = Modifier.testTag("siddur_open_sections")) {
+                    Text("קטעים", color = foreground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = foreground, modifier = Modifier.size(15.dp))
+                }
+            }
+            if (onNextDay != null) {
+                IconButton(onClick = onNextDay,
+                    modifier = Modifier.size(44.dp).testTag("reader_next_day_button")) {
+                    Icon(Icons.Default.KeyboardArrowLeft, if (prayerNavigation) "תפילה הבאה" else "יום הבא", tint = foreground)
+                }
+            }
+            // Last in an RTL row = physical left edge, in every reader.
+            Surface(
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .clickable(onClick = onTypographyClick)
+                    .testTag("reader_typography_button"),
+                shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.FormatSize, "התאמת טקסט",
+                        tint = Color.Black, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReaderBottomCapsule(
+    readerTheme: String,
+    modifier: Modifier,
+    content: @Composable () -> Unit
 ) {
     val dark = readerTheme in setOf("dark", "oled")
     val foreground = if (dark) Color.White else Color.Black
     val surface = if (dark) Color(0xFF1E222A) else Color.White
-    val outline = foreground.copy(alpha = .13f)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Surface(
             modifier = modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             shape = RoundedCornerShape(28.dp),
             color = surface,
             contentColor = foreground,
-            border = BorderStroke(1.dp, outline),
-            shadowElevation = 3.dp
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (onPrevDay != null) {
-                    IconButton(onClick = onPrevDay,
-                        modifier = Modifier.size(44.dp).testTag("reader_prev_day_button")) {
-                        Icon(Icons.Default.KeyboardArrowRight, if (prayerNavigation) "תפילה קודמת" else "יום קודם", tint = foreground)
-                    }
-                }
-                Surface(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                        .clickable(enabled = !prayerNavigation || onReturnToPrayerSection != null || onOpenPrayerSections != null,
-                            onClick = if (prayerNavigation) {
-                                onReturnToPrayerSection ?: onOpenPrayerSections ?: {}
-                            } else onOpenDatePicker)
-                        .testTag(if (onReturnToPrayerSection != null) "siddur_resume_section" else "reader_bottom_date_picker_button"),
-                    color = if (dark) Color(0xFF2C3038) else Color(0xFFF3F4F5),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center) {
-                        if (!prayerNavigation) {
-                            Icon(Icons.Default.CalendarMonth, "מעבר ליום אחר",
-                                tint = foreground, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(if (prayerNavigation) hebrewDateText else
-                            com.example.ui.util.HebrewDateHelper.formatReaderDate(hebrewDateText, studyDate),
-                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            color = foreground, maxLines = 1, modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center)
-                        if (!prayerNavigation || (onOpenPrayerSections != null && onReturnToPrayerSection == null)) Icon(Icons.Default.ArrowDropDown, null,
-                            tint = foreground, modifier = Modifier.size(15.dp))
-                    }
-                }
-                if (onReturnToPrayerSection != null && onOpenPrayerSections != null) {
-                    TextButton(onClick = onOpenPrayerSections, modifier = Modifier.testTag("siddur_open_sections")) {
-                        Text("קטעים", color = foreground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = foreground, modifier = Modifier.size(15.dp))
-                    }
-                }
-                if (onNextDay != null) {
-                    IconButton(onClick = onNextDay,
-                        modifier = Modifier.size(44.dp).testTag("reader_next_day_button")) {
-                        Icon(Icons.Default.KeyboardArrowLeft, if (prayerNavigation) "תפילה הבאה" else "יום הבא", tint = foreground)
-                    }
-                }
-                // Last in an RTL row = physical left edge, in every reader.
-                Surface(
-                    modifier = Modifier.size(44.dp).clip(CircleShape)
-                        .clickable(onClick = onTypographyClick)
-                        .testTag("reader_typography_button"),
-                    shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.FormatSize, "התאמת טקסט",
-                            tint = Color.Black, modifier = Modifier.size(22.dp))
-                    }
-                }
-            }
-        }
+            border = BorderStroke(1.dp, foreground.copy(alpha = .13f)),
+            shadowElevation = 3.dp,
+            content = content
+        )
     }
 }
 
