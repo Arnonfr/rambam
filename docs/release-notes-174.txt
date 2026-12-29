@@ -1,0 +1,1 @@
+עודכנה ספריית AndroidX Fragment בעקבות ההתרעה של Google Play.

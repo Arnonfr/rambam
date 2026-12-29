@@ -17,7 +17,7 @@ android {
     applicationId = "com.aistudio.dailyrambam.kzjvw"
     minSdk = 24
     targetSdk = 36
-    versionCode = 173
+    versionCode = 174
     versionName = "2.0"
     buildConfigField("boolean", "PRAYER_AUDIO_ENABLED", "false")
 
@@ -95,6 +95,11 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
+  constraints {
+    implementation(libs.androidx.fragment) {
+      because("Play services requests Fragment 1.1.0, which Google Play flags as outdated")
+    }
+  }
   implementation("com.google.android.play:review:2.0.2")
   implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
   coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
